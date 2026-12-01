@@ -6,6 +6,10 @@ from skinexa.database.queries.itens_catalogo import (
     obter_itens_catalogo_ids_por_skin_ids,
 )
 
+from skinexa.database.queries.itens_colecoes_catalogo import (
+    obter_colecoes_catalogo_por_skin_ids,
+)
+
 from skinexa.dto.catalogo.colecoes import (
     ColecaoCatalogoDTO,
     RelacaoItemColecaoDTO,
@@ -26,6 +30,9 @@ def associar_itens_colecao_catalogo(
 ) -> tuple[int, int, int]:
     """
     Associa itens comerciais existentes a uma coleção.
+
+    Impede associar uma skin a uma coleção diferente
+    daquela já registrada no catálogo relacional.
 
     Retorna:
         - ID interno da coleção;
@@ -91,15 +98,64 @@ def associar_itens_colecao_catalogo(
         if not ids_comerciais.get(skin_id)
     )
 
+    mapa_colecoes = obter_colecoes_catalogo_por_skin_ids(
+        conexao,
+        ids_normalizados,
+    )
+
+    for skin_id, colecao_ids in mapa_colecoes.items():
+        if skin_id not in ids_normalizados:
+            raise RuntimeError(
+                "A consulta de coleções retornou "
+                "um skin_id não solicitado."
+            )
+
+        if not isinstance(colecao_ids, list):
+            raise RuntimeError(
+                f"Relacionamentos inválidos para {skin_id}."
+            )
+
+        if any(
+            not isinstance(colecao_id, int)
+            or isinstance(colecao_id, bool)
+            or colecao_id <= 0
+            for colecao_id in colecao_ids
+        ):
+            raise RuntimeError(
+                f"IDs de coleções inválidos para {skin_id}."
+            )
+
+        if len(set(colecao_ids)) > 1:
+            raise ValueError(
+                "Conflito de coleções já existente "
+                f"para a skin {skin_id}: {colecao_ids}."
+            )
+
     colecao_id = persistir_colecao_catalogo(
         conexao,
         colecao,
     )
 
-    if not isinstance(colecao_id, int) or colecao_id <= 0:
+    if (
+        not isinstance(colecao_id, int)
+        or isinstance(colecao_id, bool)
+        or colecao_id <= 0
+    ):
         raise RuntimeError(
             "O ID interno da coleção é inválido."
         )
+        
+    for skin_id, colecao_ids in mapa_colecoes.items():
+        if any(
+            id_existente != colecao_id
+            for id_existente in colecao_ids
+        ):
+            raise ValueError(
+                "Conflito de coleção para a skin "
+                f"{skin_id}: coleção existente "
+                f"{colecao_ids} e coleção solicitada "
+                f"{colecao_id}."
+            )
 
     itens_associados: set[int] = set()
 
