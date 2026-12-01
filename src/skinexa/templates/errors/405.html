@@ -1,0 +1,22 @@
+{% extends "base/base.html" %}
+
+{% block title %}
+Operação não permitida | Skinexa
+{% endblock %}
+
+{% block content %}
+
+<section>
+    <h1>Operação não permitida</h1>
+
+    <p>
+        A forma utilizada para acessar este recurso
+        não é permitida.
+    </p>
+
+    <a href="{{ url_for('home.index') }}">
+        Voltar para o início
+    </a>
+</section>
+
+{% endblock %}
