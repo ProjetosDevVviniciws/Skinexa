@@ -6,6 +6,7 @@ from skinexa.database.queries.itens_colecoes_catalogo import (
     contar_relacoes_itens_colecoes_catalogo,
     inserir_ou_preservar_relacao_item_colecao,
     listar_colecoes_por_item_catalogo,
+    obter_colecoes_catalogo_por_skin_ids,
 )
 
 def criar_registro_colecao_vinculada(
@@ -310,3 +311,132 @@ def test_contar_relacoes_itens_colecoes_catalogo_vazio():
     assert resultado == 0
 
     conexao.execute.assert_called_once()
+    
+def test_obter_colecoes_por_skin_ids():
+    """Resolve coleções existentes por skin_id."""
+
+    from unittest.mock import Mock
+
+    conexao = Mock()
+
+    conexao.execute.return_value.mappings.return_value = [
+        {
+            "skin_id": "skin-ak47",
+            "colecao_catalogo_id": 10,
+        },
+        {
+            "skin_id": "skin-awp",
+            "colecao_catalogo_id": 20,
+        },
+    ]
+
+    resultado = obter_colecoes_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47", "skin-awp"},
+    )
+
+    assert resultado == {
+        "skin-ak47": [10],
+        "skin-awp": [20],
+    }
+
+    parametros = conexao.execute.call_args.args[1]
+
+    assert parametros["app_id"] == 730
+    assert parametros["fonte"] == "csgo_api"
+
+def test_obter_colecoes_por_skin_ids_remove_duplicacoes():
+    """Não duplica coleções associadas a variantes da mesma skin."""
+
+    from unittest.mock import Mock
+
+    conexao = Mock()
+
+    conexao.execute.return_value.mappings.return_value = [
+        {
+            "skin_id": "skin-ak47",
+            "colecao_catalogo_id": 10,
+        },
+        {
+            "skin_id": "skin-ak47",
+            "colecao_catalogo_id": 10,
+        },
+    ]
+
+    resultado = obter_colecoes_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+    )
+
+    assert resultado == {
+        "skin-ak47": [10],
+    }
+
+def test_obter_colecoes_por_skin_ids_identifica_conflito():
+    """Retorna todas as coleções quando existem vínculos distintos."""
+
+    from unittest.mock import Mock
+
+    conexao = Mock()
+
+    conexao.execute.return_value.mappings.return_value = [
+        {
+            "skin_id": "skin-ak47",
+            "colecao_catalogo_id": 20,
+        },
+        {
+            "skin_id": "skin-ak47",
+            "colecao_catalogo_id": 10,
+        },
+    ]
+
+    resultado = obter_colecoes_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+    )
+
+    assert resultado == {
+        "skin-ak47": [10, 20],
+    }
+
+def test_obter_colecoes_por_skin_ids_vazio():
+    """Não consulta o banco quando não recebe skins."""
+
+    from unittest.mock import Mock
+
+    conexao = Mock()
+
+    resultado = obter_colecoes_catalogo_por_skin_ids(
+        conexao,
+        set(),
+    )
+
+    assert resultado == {}
+
+    conexao.execute.assert_not_called()
+
+def test_obter_colecoes_por_skin_ids_consulta_parametrizada():
+    """Verifica filtros JSON e parâmetros SQL."""
+
+    from unittest.mock import Mock
+
+    conexao = Mock()
+
+    conexao.execute.return_value.mappings.return_value = []
+
+    obter_colecoes_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+    )
+
+    consulta = conexao.execute.call_args.args[0]
+    sql = str(consulta)
+
+    assert "JSON_VALID(i.metadados_origem)" in sql
+    assert "$.skin_id" in sql
+    assert "$.fonte" in sql
+    assert "c.fonte = :fonte" in sql
+    assert "i.app_id = :app_id" in sql
+    assert "IN (__[POSTCOMPILE_skin_ids])" in sql
+
+    assert consulta._bindparams["skin_ids"].expanding is True
