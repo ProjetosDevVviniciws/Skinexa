@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import text, bindparam
 from sqlalchemy.engine import Connection
 
 def inserir_ou_preservar_relacao_item_colecao(
@@ -120,3 +120,153 @@ def contar_relacoes_itens_colecoes_catalogo(
     ).scalar_one()
 
     return int(resultado)
+
+def obter_colecoes_catalogo_por_skin_ids(
+    conexao: Connection,
+    skin_ids: set[str],
+    *,
+    app_id: int = 730,
+) -> dict[str, list[int]]:
+    """
+    Consulta as coleções já associadas a cada skin_id.
+
+    Considera todos os itens comerciais que compartilham
+    o mesmo skin_id nos metadados da CSGO-API.
+
+    Retorna:
+        skin_id -> lista de IDs internos de coleções.
+
+    Uma lista com mais de uma coleção indica um possível
+    conflito de exclusividade que deverá ser analisado.
+
+    Não modifica registros e não gerencia transações.
+    """
+
+    if app_id <= 0:
+        raise ValueError(
+            "O app_id deve ser maior que zero."
+        )
+
+    if not isinstance(skin_ids, set):
+        raise ValueError(
+            "Os skin_ids devem ser fornecidos como um conjunto."
+        )
+
+    ids_normalizados: set[str] = set()
+
+    for skin_id in skin_ids:
+        if not isinstance(skin_id, str):
+            raise ValueError(
+                "Todos os skin_ids devem ser strings."
+            )
+
+        identificador = skin_id.strip()
+
+        if not identificador:
+            raise ValueError(
+                "O skin_id não pode ser vazio."
+            )
+
+        ids_normalizados.add(identificador)
+
+    if not ids_normalizados:
+        return {}
+
+    consulta = text(
+        """
+        SELECT DISTINCT
+            CASE
+                WHEN JSON_VALID(i.metadados_origem)
+                THEN JSON_UNQUOTE(
+                    JSON_EXTRACT(
+                        i.metadados_origem,
+                        '$.skin_id'
+                    )
+                )
+                ELSE NULL
+            END AS skin_id,
+            c.id AS colecao_catalogo_id
+
+        FROM itens_catalogo AS i
+
+        INNER JOIN itens_colecoes_catalogo AS ic
+            ON ic.item_catalogo_id = i.id
+
+        INNER JOIN colecoes_catalogo AS c
+            ON c.id = ic.colecao_catalogo_id
+
+        WHERE i.app_id = :app_id
+          AND c.fonte = :fonte
+
+          AND CASE
+                WHEN JSON_VALID(i.metadados_origem)
+                THEN JSON_UNQUOTE(
+                    JSON_EXTRACT(
+                        i.metadados_origem,
+                        '$.fonte'
+                    )
+                )
+                ELSE NULL
+              END = :fonte
+
+          AND CASE
+                WHEN JSON_VALID(i.metadados_origem)
+                THEN JSON_UNQUOTE(
+                    JSON_EXTRACT(
+                        i.metadados_origem,
+                        '$.skin_id'
+                    )
+                )
+                ELSE NULL
+              END IN :skin_ids
+
+        ORDER BY
+            skin_id ASC,
+            colecao_catalogo_id ASC
+        """
+    ).bindparams(
+        bindparam(
+            "skin_ids",
+            expanding=True,
+        )
+    )
+
+    resultado = conexao.execute(
+        consulta,
+        {
+            "app_id": app_id,
+            "fonte": "csgo_api",
+            "skin_ids": tuple(sorted(ids_normalizados)),
+        },
+    )
+
+    mapa: dict[str, set[int]] = {}
+
+    for registro in resultado.mappings():
+        skin_id = registro["skin_id"]
+        colecao_id = registro["colecao_catalogo_id"]
+
+        if skin_id not in ids_normalizados:
+            raise RuntimeError(
+                "A consulta retornou um skin_id não solicitado."
+            )
+
+        if (
+            not isinstance(colecao_id, int)
+            or isinstance(colecao_id, bool)
+            or colecao_id <= 0
+        ):
+            raise RuntimeError(
+                "ID de coleção inválido encontrado "
+                f"para a skin {skin_id}."
+            )
+
+        mapa.setdefault(
+            skin_id,
+            set(),
+        ).add(colecao_id)
+
+    return {
+        skin_id: sorted(ids)
+        for skin_id, ids in sorted(mapa.items())
+    }
