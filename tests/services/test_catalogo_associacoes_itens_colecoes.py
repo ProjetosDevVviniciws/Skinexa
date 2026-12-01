@@ -28,12 +28,15 @@ def colecao():
 
 @pytest.fixture
 def mocks_persistencia():
-    """Simula a consulta e os services de persistência."""
+    """Simula consultas e services de persistência."""
 
     with (
         patch(
             f"{MODULO}.obter_itens_catalogo_ids_por_skin_ids"
         ) as mock_obter_itens,
+        patch(
+            f"{MODULO}.obter_colecoes_catalogo_por_skin_ids"
+        ) as mock_obter_colecoes,
         patch(
             f"{MODULO}.persistir_colecao_catalogo"
         ) as mock_persistir_colecao,
@@ -42,6 +45,7 @@ def mocks_persistencia():
         ) as mock_persistir_relacao,
     ):
         mock_obter_itens.return_value = {}
+        mock_obter_colecoes.return_value = {}
         mock_persistir_colecao.return_value = 10
 
         yield (
@@ -581,3 +585,205 @@ def test_associar_nao_gerencia_transacao(
     conexao.begin.assert_not_called()
     conexao.commit.assert_not_called()
     conexao.rollback.assert_not_called()
+    
+def test_associar_permite_colecao_ja_vinculada(
+    colecao,
+    mocks_persistencia,
+):
+    """Permite reprocessar uma skin em sua coleção original."""
+
+    conexao = Mock()
+
+    (
+        mock_obter_itens,
+        _,
+        mock_persistir_relacao,
+    ) = mocks_persistencia
+
+    mock_obter_itens.return_value = {
+        "skin-ak47": [100, 101],
+    }
+
+    with patch(
+        f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
+        return_value={"skin-ak47": [10]},
+    ):
+        resultado = associar_itens_colecao_catalogo(
+            conexao,
+            colecao,
+            {"skin-ak47"},
+        )
+
+    assert resultado == (10, 2, 0)
+    assert mock_persistir_relacao.call_count == 2
+
+def test_associar_rejeita_colecao_diferente_da_existente(
+    colecao,
+    mocks_persistencia,
+):
+    """Impede vincular uma skin a outra coleção."""
+
+    conexao = Mock()
+
+    (
+        mock_obter_itens,
+        mock_persistir_colecao,
+        mock_persistir_relacao,
+    ) = mocks_persistencia
+
+    mock_obter_itens.return_value = {
+        "skin-ak47": [100, 101],
+    }
+
+    with patch(
+        f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
+        return_value={"skin-ak47": [20]},
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Conflito de coleção para a skin",
+        ):
+            associar_itens_colecao_catalogo(
+                conexao,
+                colecao,
+                {"skin-ak47"},
+            )
+
+    mock_persistir_colecao.assert_called_once()
+    mock_persistir_relacao.assert_not_called()
+
+def test_associar_rejeita_multiplas_colecoes_existentes(
+    colecao,
+    mocks_persistencia,
+):
+    """Detecta inconsistência nos vínculos já cadastrados."""
+
+    conexao = Mock()
+
+    (
+        mock_obter_itens,
+        mock_persistir_colecao,
+        mock_persistir_relacao,
+    ) = mocks_persistencia
+
+    mock_obter_itens.return_value = {
+        "skin-ak47": [100],
+    }
+
+    with patch(
+        f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
+        return_value={"skin-ak47": [10, 20]},
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Conflito de coleções já existente",
+        ):
+            associar_itens_colecao_catalogo(
+                conexao,
+                colecao,
+                {"skin-ak47"},
+            )
+
+    mock_persistir_colecao.assert_not_called()
+    mock_persistir_relacao.assert_not_called()
+
+def test_associar_rejeita_skin_nao_solicitada_nos_vinculos(
+    colecao,
+    mocks_persistencia,
+):
+    """Rejeita resultados inesperados da consulta de vínculos."""
+
+    conexao = Mock()
+
+    (
+        _,
+        mock_persistir_colecao,
+        mock_persistir_relacao,
+    ) = mocks_persistencia
+
+    with patch(
+        f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
+        return_value={"skin-outra": [10]},
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match="skin_id não solicitado",
+        ):
+            associar_itens_colecao_catalogo(
+                conexao,
+                colecao,
+                {"skin-ak47"},
+            )
+
+    mock_persistir_colecao.assert_not_called()
+    mock_persistir_relacao.assert_not_called()
+
+@pytest.mark.parametrize(
+    "colecao_id",
+    [0, -1, None, True, "10"],
+)
+
+def test_associar_rejeita_id_de_colecao_existente_invalido(
+    colecao,
+    mocks_persistencia,
+    colecao_id,
+):
+    """Rejeita IDs inválidos retornados pela consulta."""
+
+    conexao = Mock()
+
+    (
+        _,
+        mock_persistir_colecao,
+        mock_persistir_relacao,
+    ) = mocks_persistencia
+
+    with patch(
+        f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
+        return_value={"skin-ak47": [colecao_id]},
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match="IDs de coleções inválidos",
+        ):
+            associar_itens_colecao_catalogo(
+                conexao,
+                colecao,
+                {"skin-ak47"},
+            )
+
+    mock_persistir_colecao.assert_not_called()
+    mock_persistir_relacao.assert_not_called()
+
+def test_associar_propaga_erro_consulta_vinculos(
+    colecao,
+    mocks_persistencia,
+):
+    """Propaga falhas ao consultar associações existentes."""
+
+    conexao = Mock()
+
+    (
+        _,
+        mock_persistir_colecao,
+        mock_persistir_relacao,
+    ) = mocks_persistencia
+
+    with patch(
+        f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
+        side_effect=RuntimeError(
+            "Falha ao consultar vínculos."
+        ),
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match="Falha ao consultar vínculos",
+        ):
+            associar_itens_colecao_catalogo(
+                conexao,
+                colecao,
+                {"skin-ak47"},
+            )
+
+    mock_persistir_colecao.assert_not_called()
+    mock_persistir_relacao.assert_not_called()
