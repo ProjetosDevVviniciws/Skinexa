@@ -1,0 +1,22 @@
+{% extends "base/base.html" %}
+
+{% block title %}
+Página não encontrada | Skinexa
+{% endblock %}
+
+{% block content %}
+
+<section>
+    <h1>Página não encontrada</h1>
+
+    <p>
+        O conteúdo que você tentou acessar não existe
+        ou não está mais disponível.
+    </p>
+
+    <a href="{{ url_for('home.index') }}">
+        Voltar para o início
+    </a>
+</section>
+
+{% endblock %}
