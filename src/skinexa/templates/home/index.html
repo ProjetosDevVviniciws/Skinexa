@@ -1,0 +1,25 @@
+{% extends "base/base.html" %}
+
+{% block title %}
+    Skinexa
+{% endblock %}
+
+{% block content %}
+    <section>
+
+        <p>
+            Acompanhe preços
+            e compare marketplaces em um único lugar.
+        </p>
+
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('dashboard.index') }}">
+                Acessar Dashboard
+            </a>
+        {% else %}
+            <a href="{{ url_for('auth.login') }}">
+                Entrar com Steam
+            </a>
+        {% endif %}
+    </section>
+{% endblock %}
