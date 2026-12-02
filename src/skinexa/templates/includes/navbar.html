@@ -66,12 +66,36 @@
                         </li>
                     {% endif %}
                 </ul>
-
                 <div class="site-nav-account">
                     {% if current_user.is_authenticated %}
-                        <span class="site-user-name">
-                            {{ current_user.nome_exibicao }}
-                        </span>
+                        <div class="site-user-profile">
+                            <span
+                                class="site-user-avatar"
+                                aria-hidden="true"
+                            >
+                                <span class="site-user-avatar-fallback">
+                                    {{ current_user.nome_exibicao | trim | first | upper }}
+                                </span>
+
+                                {% if current_user.url_avatar %}
+                                    <img
+                                        src="{{ current_user.url_avatar }}"
+                                        alt=""
+                                        class="site-user-avatar-image"
+                                        width="36"
+                                        height="36"
+                                        referrerpolicy="no-referrer"
+                                    >
+                                {% endif %}
+                            </span>
+
+                            <span
+                                class="site-user-name"
+                                title="{{ current_user.nome_exibicao }}"
+                            >
+                                {{ current_user.nome_exibicao }}
+                            </span>
+                        </div>
 
                         <form
                             method="POST"
