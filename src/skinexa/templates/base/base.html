@@ -75,6 +75,15 @@
         defer
     ></script>
 
+    <!-- Componente global: Navbar -->
+    <script
+        type="module"
+        src="{{ url_for(
+            'static',
+            filename='js/components/navbar.js'
+        ) }}"
+    ></script>
+
     {% block scripts %}{% endblock %}
 </body>
 </html>
