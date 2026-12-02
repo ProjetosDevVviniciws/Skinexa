@@ -1,0 +1,48 @@
+.toast-container {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+
+    z-index: 1000;
+}
+
+.toast {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+
+    min-width: 280px;
+    max-width: 420px;
+
+    padding: 1rem;
+
+    border: 1px solid;
+    border-radius: 0.5rem;
+
+    background: #ffffff;
+}
+
+.toast p {
+    margin: 0;
+    flex: 1;
+}
+
+.toast-success {
+    border-color: #198754;
+}
+
+.toast-error {
+    border-color: #dc3545;
+}
+
+.toast-warning {
+    border-color: #ffc107;
+}
+
+.toast-info {
+    border-color: #0dcaf0;
+}
