@@ -3,6 +3,7 @@
 from sqlalchemy.engine import Connection
 
 from skinexa.database.queries.itens_catalogo import (
+    bloquear_itens_catalogo_por_skin_ids,
     obter_itens_catalogo_ids_por_skin_ids,
 )
 
@@ -67,6 +68,11 @@ def associar_itens_colecao_catalogo(
 
         ids_normalizados.add(identificador)
 
+    bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        ids_normalizados,
+    )
+    
     mapa_itens = obter_itens_catalogo_ids_por_skin_ids(
         conexao,
         ids_normalizados,
