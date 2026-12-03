@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, Engine
 
 from skinexa.integrations.catalogo.normalizador_colecoes_csgo_api import (
     extrair_skin_ids_colecao_csgo_api,
@@ -164,3 +164,29 @@ def importar_lote_colecoes_csgo_api(
         )
 
     return resumo
+
+def importar_lote_colecoes_csgo_api_transacional(
+    engine: Engine,
+    registros: list[dict[str, Any]],
+) -> dict[str, int]:
+    """
+    Executa a importação de um lote em uma única transação.
+
+    Todas as consultas, bloqueios e persistências
+    utilizam a mesma conexão transacional.
+
+    Em caso de exceção, o contexto transacional
+    realiza rollback automaticamente.
+
+    O commit ocorre somente quando todo o lote
+    termina sem exceções.
+
+    Não realiza requisições HTTP nem controla
+    a divisão dos registros em lotes menores.
+    """
+
+    with engine.begin() as conexao:
+        return importar_lote_colecoes_csgo_api(
+            conexao,
+            registros,
+        )
