@@ -7,6 +7,7 @@ from skinexa.dto.catalogo.importacao import (
 )
 
 from skinexa.database.queries.itens_catalogo import (
+    bloquear_itens_catalogo_por_skin_ids,
     buscar_sugestoes_itens_catalogo,
     contar_itens_catalogo,
     listar_itens_catalogo,
@@ -1428,3 +1429,294 @@ def test_obter_itens_por_skin_ids_utiliza_json_e_parametros():
     assert parametros["app_id"] == 730
     assert parametros["fonte"] == "csgo_api"
     assert parametros["skin_ids"] == ("skin-ak47",)
+    
+def test_bloquear_itens_por_skin_ids():
+    """Bloqueia as variantes comerciais das skins solicitadas."""
+
+    conexao = Mock()
+    conexao.execute.return_value = [
+        (100,),
+        (101,),
+        (200,),
+    ]
+
+    resultado = bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47", "skin-awp"},
+    )
+
+    assert resultado == [100, 101, 200]
+
+    conexao.execute.assert_called_once()
+
+def test_bloquear_itens_remove_duplicacoes():
+    """Retorna IDs comerciais únicos e ordenados."""
+
+    conexao = Mock()
+    conexao.execute.return_value = [
+        (200,),
+        (100,),
+        (200,),
+        (101,),
+    ]
+
+    resultado = bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+    )
+
+    assert resultado == [100, 101, 200]
+
+def test_bloquear_itens_conjunto_vazio():
+    """Não executa SQL quando o conjunto está vazio."""
+
+    conexao = Mock()
+
+    resultado = bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        set(),
+    )
+
+    assert resultado == []
+
+    conexao.execute.assert_not_called()
+
+def test_bloquear_itens_normaliza_skin_ids():
+    """Remove espaços e duplicações dos identificadores."""
+
+    conexao = Mock()
+    conexao.execute.return_value = []
+
+    bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        {
+            " skin-ak47 ",
+            "skin-ak47",
+            " skin-awp ",
+        },
+    )
+
+    parametros = conexao.execute.call_args.args[1]
+
+    assert parametros["skin_ids"] == (
+        "skin-ak47",
+        "skin-awp",
+    )
+
+def test_bloquear_itens_utiliza_app_id_personalizado():
+    """Encaminha o app_id informado pelo chamador."""
+
+    conexao = Mock()
+    conexao.execute.return_value = []
+
+    bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+        app_id=999,
+    )
+
+    parametros = conexao.execute.call_args.args[1]
+
+    assert parametros["app_id"] == 999
+    assert parametros["fonte"] == "csgo_api"
+
+def test_bloquear_itens_utiliza_for_update():
+    """Verifica a construção da consulta de bloqueio."""
+
+    conexao = Mock()
+    conexao.execute.return_value = []
+
+    bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+    )
+
+    consulta = conexao.execute.call_args.args[0]
+    parametros = conexao.execute.call_args.args[1]
+
+    sql = str(consulta)
+
+    assert "FROM itens_catalogo AS i" in sql
+    assert "FOR UPDATE" in sql
+    assert "ORDER BY" in sql
+    assert "i.id ASC" in sql
+
+    assert "JSON_VALID(i.metadados_origem)" in sql
+    assert "$.fonte" in sql
+    assert "$.skin_id" in sql
+
+    assert "i.app_id = :app_id" in sql
+    assert "IN (__[POSTCOMPILE_skin_ids])" in sql
+
+    assert consulta._bindparams["skin_ids"].expanding is True
+
+    assert parametros == {
+        "app_id": 730,
+        "fonte": "csgo_api",
+        "skin_ids": ("skin-ak47",),
+    }
+
+@pytest.mark.parametrize(
+    "app_id",
+    [
+        0,
+        -1,
+        None,
+        True,
+        "730",
+    ],
+)
+
+def test_bloquear_itens_rejeita_app_id_invalido(
+    app_id,
+):
+    """Rejeita identificadores de aplicação inválidos."""
+
+    conexao = Mock()
+
+    with pytest.raises(
+        ValueError,
+        match="app_id deve ser um inteiro positivo",
+    ):
+        bloquear_itens_catalogo_por_skin_ids(
+            conexao,
+            {"skin-ak47"},
+            app_id=app_id,
+        )
+
+    conexao.execute.assert_not_called()
+
+@pytest.mark.parametrize(
+    "skin_ids",
+    [
+        None,
+        [],
+        ("skin-ak47",),
+        "skin-ak47",
+    ],
+)
+
+def test_bloquear_itens_rejeita_conjunto_invalido(
+    skin_ids,
+):
+    """Exige que skin_ids seja um set."""
+
+    conexao = Mock()
+
+    with pytest.raises(
+        ValueError,
+        match="skin_ids devem ser fornecidos como um conjunto",
+    ):
+        bloquear_itens_catalogo_por_skin_ids(
+            conexao,
+            skin_ids,
+        )
+
+    conexao.execute.assert_not_called()
+
+@pytest.mark.parametrize(
+    "skin_id",
+    [
+        None,
+        123,
+        True,
+        (),
+        "",
+        "   ",
+    ],
+)
+
+def test_bloquear_itens_rejeita_skin_id_invalido(
+    skin_id,
+):
+    """Rejeita identificadores inválidos ou vazios."""
+
+    conexao = Mock()
+
+    with pytest.raises(ValueError):
+        bloquear_itens_catalogo_por_skin_ids(
+            conexao,
+            {skin_id},
+        )
+
+    conexao.execute.assert_not_called()
+
+def test_bloquear_itens_rejeita_skin_id_muito_longo():
+    """Rejeita identificadores acima de 150 caracteres."""
+
+    conexao = Mock()
+
+    with pytest.raises(
+        ValueError,
+        match="skin_id não pode exceder 150 caracteres",
+    ):
+        bloquear_itens_catalogo_por_skin_ids(
+            conexao,
+            {"x" * 151},
+        )
+
+    conexao.execute.assert_not_called()
+
+@pytest.mark.parametrize(
+    "item_id",
+    [
+        0,
+        -1,
+        None,
+        True,
+        "100",
+    ],
+)
+
+def test_bloquear_itens_rejeita_id_comercial_invalido(
+    item_id,
+):
+    """Rejeita IDs internos inválidos retornados pelo banco."""
+
+    conexao = Mock()
+    conexao.execute.return_value = [
+        (item_id,),
+    ]
+
+    with pytest.raises(
+        RuntimeError,
+        match="ID comercial inválido",
+    ):
+        bloquear_itens_catalogo_por_skin_ids(
+            conexao,
+            {"skin-ak47"},
+        )
+
+def test_bloquear_itens_propaga_erro_banco():
+    """Propaga falhas durante a execução da consulta."""
+
+    conexao = Mock()
+    conexao.execute.side_effect = RuntimeError(
+        "Falha ao executar bloqueio."
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Falha ao executar bloqueio",
+    ):
+        bloquear_itens_catalogo_por_skin_ids(
+            conexao,
+            {"skin-ak47"},
+        )
+
+def test_bloquear_itens_nao_gerencia_transacao():
+    """Mantém o controle transacional no chamador."""
+
+    conexao = Mock()
+    conexao.execute.return_value = [
+        (100,),
+    ]
+
+    bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+    )
+
+    conexao.begin.assert_not_called()
+    conexao.commit.assert_not_called()
+    conexao.rollback.assert_not_called()
