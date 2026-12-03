@@ -440,3 +440,53 @@ def test_obter_colecoes_por_skin_ids_consulta_parametrizada():
     assert "IN (__[POSTCOMPILE_skin_ids])" in sql
 
     assert consulta._bindparams["skin_ids"].expanding is True
+    
+def test_obter_colecoes_por_skin_ids_utiliza_for_update():
+    """Consulta os vínculos com leitura transacional atualizada."""
+
+    from unittest.mock import Mock
+
+    conexao = Mock()
+    conexao.execute.return_value.mappings.return_value = []
+
+    obter_colecoes_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+    )
+
+    consulta = conexao.execute.call_args.args[0]
+    sql = str(consulta).upper()
+
+    assert "FOR UPDATE" in sql
+    assert "SELECT DISTINCT" not in sql
+
+def test_obter_colecoes_por_skin_ids_preserva_deduplicacao():
+    """Remove duplicações mesmo sem DISTINCT no SQL."""
+
+    from unittest.mock import Mock
+
+    conexao = Mock()
+
+    conexao.execute.return_value.mappings.return_value = [
+        {
+            "skin_id": "skin-ak47",
+            "colecao_catalogo_id": 10,
+        },
+        {
+            "skin_id": "skin-ak47",
+            "colecao_catalogo_id": 10,
+        },
+        {
+            "skin_id": "skin-ak47",
+            "colecao_catalogo_id": 20,
+        },
+    ]
+
+    resultado = obter_colecoes_catalogo_por_skin_ids(
+        conexao,
+        {"skin-ak47"},
+    )
+
+    assert resultado == {
+        "skin-ak47": [10, 20],
+    }
