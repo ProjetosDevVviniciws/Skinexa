@@ -2,6 +2,7 @@ from copy import deepcopy
 from unittest.mock import Mock, call, patch
 
 import pytest
+from sqlalchemy import create_engine, text
 
 from skinexa.dto.catalogo.colecoes import (
     ColecaoCatalogoDTO,
@@ -14,6 +15,7 @@ from skinexa.integrations.catalogo.normalizador_colecoes_csgo_api import (
 from skinexa.services.catalogo.importacao_colecoes import (
     importar_colecao_csgo_api,
     importar_lote_colecoes_csgo_api,
+    importar_lote_colecoes_csgo_api_transacional,
 )
 
 MODULO = "skinexa.services.catalogo.importacao_colecoes"
@@ -743,3 +745,268 @@ def test_importar_lote_nao_gerencia_transacao():
     conexao.begin.assert_not_called()
     conexao.commit.assert_not_called()
     conexao.rollback.assert_not_called()
+    
+@pytest.fixture
+def engine_transacional_teste():
+    """Cria um banco SQLite isolado para testes transacionais."""
+
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+    )
+
+    try:
+        with engine.begin() as conexao:
+            conexao.execute(
+                text(
+                    """
+                    CREATE TABLE verificacao_transacional (
+                        id INTEGER PRIMARY KEY,
+                        nome TEXT NOT NULL
+                    )
+                    """
+                )
+            )
+
+        yield engine
+
+    finally:
+        engine.dispose()
+
+def test_importar_lote_transacional_repassa_conexao_e_registros(
+    engine_transacional_teste,
+):
+    """Encaminha a conexão transacional e preserva o resumo."""
+
+    registros = [criar_registro_colecao()]
+
+    resumo_esperado = {
+        "colecoes_processadas": 1,
+        "relacionamentos_processados": 3,
+        "skin_ids_sem_correspondencia": 0,
+    }
+
+    def simular_importacao(conexao, registros_recebidos):
+        assert conexao.in_transaction()
+        assert registros_recebidos is registros
+        return resumo_esperado
+
+    with patch(
+        f"{MODULO}.importar_lote_colecoes_csgo_api",
+        side_effect=simular_importacao,
+    ) as mock_importar:
+        resultado = (
+            importar_lote_colecoes_csgo_api_transacional(
+                engine_transacional_teste,
+                registros,
+            )
+        )
+
+    assert resultado == resumo_esperado
+    mock_importar.assert_called_once()
+
+def test_importar_lote_transacional_confirma_commit(
+    engine_transacional_teste,
+):
+    """Confirma as alterações quando o lote termina sem erro."""
+
+    registros = [criar_registro_colecao()]
+
+    def simular_importacao(conexao, _registros):
+        conexao.execute(
+            text(
+                """
+                INSERT INTO verificacao_transacional (
+                    id,
+                    nome
+                )
+                VALUES (1, 'collection-a')
+                """
+            )
+        )
+
+        return {
+            "colecoes_processadas": 1,
+            "relacionamentos_processados": 0,
+            "skin_ids_sem_correspondencia": 0,
+        }
+
+    with patch(
+        f"{MODULO}.importar_lote_colecoes_csgo_api",
+        side_effect=simular_importacao,
+    ):
+        importar_lote_colecoes_csgo_api_transacional(
+            engine_transacional_teste,
+            registros,
+        )
+
+    with engine_transacional_teste.connect() as conexao:
+        nomes = conexao.execute(
+            text(
+                """
+                SELECT nome
+                FROM verificacao_transacional
+                ORDER BY id
+                """
+            )
+        ).scalars().all()
+
+    assert nomes == ["collection-a"]
+
+def test_importar_lote_transacional_executa_rollback(
+    engine_transacional_teste,
+):
+    """Reverte alterações quando ocorre uma exceção."""
+
+    registros = [criar_registro_colecao()]
+
+    def simular_falha(conexao, _registros):
+        conexao.execute(
+            text(
+                """
+                INSERT INTO verificacao_transacional (
+                    id,
+                    nome
+                )
+                VALUES (1, 'collection-a')
+                """
+            )
+        )
+
+        raise RuntimeError(
+            "Falha durante a importação do lote."
+        )
+
+    with patch(
+        f"{MODULO}.importar_lote_colecoes_csgo_api",
+        side_effect=simular_falha,
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match="Falha durante a importação do lote",
+        ):
+            importar_lote_colecoes_csgo_api_transacional(
+                engine_transacional_teste,
+                registros,
+            )
+
+    with engine_transacional_teste.connect() as conexao:
+        total = conexao.execute(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM verificacao_transacional
+                """
+            )
+        ).scalar_one()
+
+    assert total == 0
+
+def test_importar_lotes_transacoes_independentes(
+    engine_transacional_teste,
+):
+    """Uma falha posterior não reverte um lote confirmado."""
+
+    registros = [criar_registro_colecao()]
+
+    def importar_primeiro_lote(conexao, _registros):
+        conexao.execute(
+            text(
+                """
+                INSERT INTO verificacao_transacional (
+                    id,
+                    nome
+                )
+                VALUES (1, 'collection-a')
+                """
+            )
+        )
+
+        return {
+            "colecoes_processadas": 1,
+            "relacionamentos_processados": 2,
+            "skin_ids_sem_correspondencia": 0,
+        }
+
+    def importar_segundo_lote(conexao, _registros):
+        conexao.execute(
+            text(
+                """
+                INSERT INTO verificacao_transacional (
+                    id,
+                    nome
+                )
+                VALUES (2, 'collection-b')
+                """
+            )
+        )
+
+        raise RuntimeError(
+            "Falha no segundo lote."
+        )
+
+    with patch(
+        f"{MODULO}.importar_lote_colecoes_csgo_api",
+        side_effect=importar_primeiro_lote,
+    ):
+        importar_lote_colecoes_csgo_api_transacional(
+            engine_transacional_teste,
+            registros,
+        )
+
+    with patch(
+        f"{MODULO}.importar_lote_colecoes_csgo_api",
+        side_effect=importar_segundo_lote,
+    ):
+        with pytest.raises(
+            RuntimeError,
+            match="Falha no segundo lote",
+        ):
+            importar_lote_colecoes_csgo_api_transacional(
+                engine_transacional_teste,
+                registros,
+            )
+
+    with engine_transacional_teste.connect() as conexao:
+        nomes = conexao.execute(
+            text(
+                """
+                SELECT nome
+                FROM verificacao_transacional
+                ORDER BY id
+                """
+            )
+        ).scalars().all()
+
+    assert nomes == ["collection-a"]
+
+def test_importar_lote_transacional_encaminha_lote_vazio(
+    engine_transacional_teste,
+):
+    """Delega o tratamento de lotes vazios ao service."""
+
+    registros = []
+
+    resumo_esperado = {
+        "colecoes_processadas": 0,
+        "relacionamentos_processados": 0,
+        "skin_ids_sem_correspondencia": 0,
+    }
+
+    with patch(
+        f"{MODULO}.importar_lote_colecoes_csgo_api",
+        return_value=resumo_esperado,
+    ) as mock_importar:
+        resultado = (
+            importar_lote_colecoes_csgo_api_transacional(
+                engine_transacional_teste,
+                registros,
+            )
+        )
+
+    assert resultado == resumo_esperado
+
+    mock_importar.assert_called_once()
+
+    argumentos = mock_importar.call_args.args
+
+    assert argumentos[1] is registros
