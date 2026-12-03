@@ -174,7 +174,7 @@ def obter_colecoes_catalogo_por_skin_ids(
 
     consulta = text(
         """
-        SELECT DISTINCT
+        SELECT
             CASE
                 WHEN JSON_VALID(i.metadados_origem)
                 THEN JSON_UNQUOTE(
@@ -223,6 +223,7 @@ def obter_colecoes_catalogo_por_skin_ids(
         ORDER BY
             skin_id ASC,
             colecao_catalogo_id ASC
+        FOR UPDATE
         """
     ).bindparams(
         bindparam(
