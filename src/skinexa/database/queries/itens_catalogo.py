@@ -1095,3 +1095,139 @@ def obter_itens_catalogo_ids_por_skin_ids(
         skin_id: sorted(ids)
         for skin_id, ids in sorted(mapa.items())
     }
+    
+def bloquear_itens_catalogo_por_skin_ids(
+    conexao: Connection,
+    skin_ids: set[str],
+    *,
+    app_id: int = 730,
+) -> list[int]:
+    """
+    Bloqueia os itens comerciais de determinados skin_ids.
+
+    Utiliza SELECT ... FOR UPDATE para impedir que
+    outras transações adquiram bloqueios exclusivos
+    incompatíveis sobre os mesmos registros.
+
+    Considera todas as variantes comerciais de cada
+    skin_id presente nos metadados da CSGO-API.
+
+    Retorna os IDs internos dos itens bloqueados,
+    ordenados e sem duplicações.
+
+    Não inicia, confirma ou reverte transações.
+
+    O chamador deve utilizar uma transação InnoDB
+    explícita para manter os bloqueios até o término
+    do processamento.
+    """
+
+    if (
+        not isinstance(app_id, int)
+        or isinstance(app_id, bool)
+        or app_id <= 0
+    ):
+        raise ValueError(
+            "O app_id deve ser um inteiro positivo."
+        )
+
+    if not isinstance(skin_ids, set):
+        raise ValueError(
+            "Os skin_ids devem ser fornecidos como um conjunto."
+        )
+
+    ids_normalizados: set[str] = set()
+
+    for skin_id in skin_ids:
+        if not isinstance(skin_id, str):
+            raise ValueError(
+                "Todos os skin_ids devem ser strings."
+            )
+
+        identificador = skin_id.strip()
+
+        if not identificador:
+            raise ValueError(
+                "O skin_id não pode ser vazio."
+            )
+
+        if len(identificador) > 150:
+            raise ValueError(
+                "O skin_id não pode exceder 150 caracteres."
+            )
+
+        ids_normalizados.add(identificador)
+
+    if not ids_normalizados:
+        return []
+
+    consulta = text(
+        """
+        SELECT
+            i.id
+
+        FROM itens_catalogo AS i
+
+        WHERE i.app_id = :app_id
+
+          AND CASE
+                WHEN JSON_VALID(i.metadados_origem)
+                THEN JSON_UNQUOTE(
+                    JSON_EXTRACT(
+                        i.metadados_origem,
+                        '$.fonte'
+                    )
+                )
+                ELSE NULL
+              END = :fonte
+
+          AND CASE
+                WHEN JSON_VALID(i.metadados_origem)
+                THEN JSON_UNQUOTE(
+                    JSON_EXTRACT(
+                        i.metadados_origem,
+                        '$.skin_id'
+                    )
+                )
+                ELSE NULL
+              END IN :skin_ids
+
+        ORDER BY
+            i.id ASC
+
+        FOR UPDATE
+        """
+    ).bindparams(
+        bindparam(
+            "skin_ids",
+            expanding=True,
+        )
+    )
+
+    resultado = conexao.execute(
+        consulta,
+        {
+            "app_id": app_id,
+            "fonte": "csgo_api",
+            "skin_ids": tuple(sorted(ids_normalizados)),
+        },
+    )
+
+    ids_bloqueados: set[int] = set()
+
+    for registro in resultado:
+        item_id = registro[0]
+
+        if (
+            not isinstance(item_id, int)
+            or isinstance(item_id, bool)
+            or item_id <= 0
+        ):
+            raise RuntimeError(
+                "A consulta de bloqueio retornou "
+                "um ID comercial inválido."
+            )
+
+        ids_bloqueados.add(item_id)
+
+    return sorted(ids_bloqueados)
