@@ -13,6 +13,10 @@ from skinexa.services.catalogo.associacoes_itens_colecoes import (
     associar_itens_colecao_catalogo,
 )
 
+from skinexa.services.catalogo.validacao_colecoes import (
+    validar_colecoes_csgo_api,
+)
+
 def importar_colecao_csgo_api(
     conexao: Connection,
     registro: dict[str, Any],
@@ -63,55 +67,9 @@ def importar_lote_colecoes_csgo_api(
     A conexão e a transação são controladas pelo chamador.
     """
 
-    if not isinstance(registros, list):
-        raise ValueError(
-            "O lote de coleções deve ser uma lista."
-        )
-
-    identidades: set[tuple[str, str]] = set()
-
-    colecao_por_skin_id: dict[str, tuple[str, str]] = {}
-
-    for indice, registro in enumerate(registros):
-        colecao = normalizar_colecao_csgo_api(
-            registro
-        )
-
-        skin_ids = extrair_skin_ids_colecao_csgo_api(
-            registro
-        )
-
-        identidade = (
-            colecao.fonte,
-            colecao.id_externo,
-        )
-
-        if identidade in identidades:
-            raise ValueError(
-                "Coleção duplicada no lote: "
-                f"{colecao.fonte}:{colecao.id_externo} "
-                f"(posição {indice})."
-            )
-
-        identidades.add(identidade)
-
-        for skin_id in skin_ids:
-            identidade_anterior = (
-                colecao_por_skin_id.get(skin_id)
-            )
-
-            if (
-                identidade_anterior is not None
-                and identidade_anterior != identidade
-            ):
-                raise ValueError(
-                    "Conflito de coleção para a skin "
-                    f"{skin_id}: associada a "
-                    f"{identidade_anterior} e "
-                    f"{identidade}."
-                )
-
-            colecao_por_skin_id[skin_id] = identidade
+    validar_colecoes_csgo_api(
+        registros
+    )
 
     resumo = {
         "colecoes_processadas": 0,
