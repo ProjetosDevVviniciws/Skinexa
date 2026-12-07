@@ -131,13 +131,19 @@ def obter_colecoes_catalogo_por_skin_ids(
     Consulta as coleções já associadas a cada skin_id.
 
     Considera todos os itens comerciais que compartilham
-    o mesmo skin_id nos metadados da CSGO-API.
+    o mesmo skin_id da CSGO-API.
+
+    Utiliza as colunas geradas fonte_origem e
+    skin_id_origem para localizar os itens comerciais.
 
     Retorna:
         skin_id -> lista de IDs internos de coleções.
 
     Uma lista com mais de uma coleção indica um possível
     conflito de exclusividade que deverá ser analisado.
+
+    Utiliza SELECT ... FOR UPDATE para consultar os
+    relacionamentos existentes sob bloqueio transacional.
 
     Não modifica registros e não gerencia transações.
     """
@@ -173,18 +179,9 @@ def obter_colecoes_catalogo_por_skin_ids(
         return {}
 
     consulta = text(
-        """
+       """
         SELECT
-            CASE
-                WHEN JSON_VALID(i.metadados_origem)
-                THEN JSON_UNQUOTE(
-                    JSON_EXTRACT(
-                        i.metadados_origem,
-                        '$.skin_id'
-                    )
-                )
-                ELSE NULL
-            END AS skin_id,
+            i.skin_id_origem AS skin_id,
             c.id AS colecao_catalogo_id
 
         FROM itens_catalogo AS i
@@ -196,33 +193,14 @@ def obter_colecoes_catalogo_por_skin_ids(
             ON c.id = ic.colecao_catalogo_id
 
         WHERE i.app_id = :app_id
+          AND i.fonte_origem = :fonte
+          AND i.skin_id_origem IN :skin_ids
           AND c.fonte = :fonte
-
-          AND CASE
-                WHEN JSON_VALID(i.metadados_origem)
-                THEN JSON_UNQUOTE(
-                    JSON_EXTRACT(
-                        i.metadados_origem,
-                        '$.fonte'
-                    )
-                )
-                ELSE NULL
-              END = :fonte
-
-          AND CASE
-                WHEN JSON_VALID(i.metadados_origem)
-                THEN JSON_UNQUOTE(
-                    JSON_EXTRACT(
-                        i.metadados_origem,
-                        '$.skin_id'
-                    )
-                )
-                ELSE NULL
-              END IN :skin_ids
 
         ORDER BY
             skin_id ASC,
             colecao_catalogo_id ASC
+
         FOR UPDATE
         """
     ).bindparams(
