@@ -1538,8 +1538,11 @@ def test_bloquear_itens_utiliza_app_id_personalizado():
     assert parametros["app_id"] == 999
     assert parametros["fonte"] == "csgo_api"
 
-def test_bloquear_itens_utiliza_for_update():
-    """Verifica a construção da consulta de bloqueio."""
+def test_bloquear_itens_utiliza_colunas_geradas_e_for_update():
+    """
+    Verifica a utilização das colunas geradas indexadas
+    e a preservação do bloqueio transacional.
+    """
 
     conexao = Mock()
     conexao.execute.return_value = []
@@ -1549,24 +1552,35 @@ def test_bloquear_itens_utiliza_for_update():
         {"skin-ak47"},
     )
 
+    conexao.execute.assert_called_once()
+
     consulta = conexao.execute.call_args.args[0]
     parametros = conexao.execute.call_args.args[1]
 
     sql = str(consulta)
 
     assert "FROM itens_catalogo AS i" in sql
-    assert "FOR UPDATE" in sql
-    assert "ORDER BY" in sql
-    assert "i.id ASC" in sql
-
-    assert "JSON_VALID(i.metadados_origem)" in sql
-    assert "$.fonte" in sql
-    assert "$.skin_id" in sql
 
     assert "i.app_id = :app_id" in sql
+    assert "i.fonte_origem = :fonte" in sql
+    assert "i.skin_id_origem IN" in sql
+
+    assert "ORDER BY" in sql
+    assert "i.id ASC" in sql
+    assert "FOR UPDATE" in sql
+
+    assert "JSON_VALID" not in sql
+    assert "JSON_EXTRACT" not in sql
+    assert "JSON_UNQUOTE" not in sql
+
     assert "IN (__[POSTCOMPILE_skin_ids])" in sql
 
-    assert consulta._bindparams["skin_ids"].expanding is True
+    assert "skin_ids" in consulta._bindparams
+
+    assert (
+        consulta._bindparams["skin_ids"].expanding
+        is True
+    )
 
     assert parametros == {
         "app_id": 730,
@@ -1764,3 +1778,52 @@ def test_obter_itens_por_skin_ids_envia_identificadores_ordenados():
     )
 
     conexao.execute.assert_called_once()
+    
+def test_bloquear_itens_catalogo_utiliza_indice_por_origem_skin():
+    """Consulta diretamente as colunas geradas indexadas."""
+
+    from unittest.mock import Mock
+
+    from skinexa.database.queries.itens_catalogo import (
+        bloquear_itens_catalogo_por_skin_ids,
+    )
+
+    conexao = Mock()
+    conexao.execute.return_value = [
+        (10,),
+        (20,),
+    ]
+
+    resultado = bloquear_itens_catalogo_por_skin_ids(
+        conexao,
+        {"skin-e655cd4b41ee"},
+    )
+
+    assert resultado == [10, 20]
+
+    conexao.execute.assert_called_once()
+
+    consulta, parametros = (
+        conexao.execute.call_args.args
+    )
+
+    sql = str(consulta)
+
+    assert "i.fonte_origem = :fonte" in sql
+    assert "i.skin_id_origem IN :skin_ids" in sql
+    assert "ORDER BY" in sql
+    assert "FOR UPDATE" in sql
+
+    assert "JSON_EXTRACT" not in sql
+    assert "JSON_VALID" not in sql
+
+    assert parametros == {
+        "app_id": 730,
+        "fonte": "csgo_api",
+        "skin_ids": ("skin-e655cd4b41ee",),
+    }
+
+    assert (
+        consulta._bindparams["skin_ids"].expanding
+        is True
+    )
