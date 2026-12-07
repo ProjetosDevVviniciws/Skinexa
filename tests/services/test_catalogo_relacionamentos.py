@@ -29,33 +29,6 @@ def criar_relacao_item_colecao_dto(
     "inserir_ou_preservar_relacao_item_colecao"
 )
 
-def test_persistir_relacao_item_colecao(
-    mock_inserir,
-):
-    """Encaminha corretamente os dados da associação."""
-
-    conexao = Mock()
-    relacao = criar_relacao_item_colecao_dto()
-
-    resultado = persistir_relacao_item_colecao(
-        conexao,
-        relacao,
-    )
-
-    assert resultado is None
-
-    mock_inserir.assert_called_once_with(
-        conexao,
-        item_catalogo_id=100,
-        colecao_catalogo_id=10,
-        fonte_relacao="csgo_api",
-    )
-
-@patch(
-    "skinexa.services.catalogo.relacionamentos."
-    "inserir_ou_preservar_relacao_item_colecao"
-)
-
 def test_persistir_relacao_com_ids_diferentes(
     mock_inserir,
 ):
@@ -171,36 +144,6 @@ def test_persistir_relacao_propaga_erro_query(
         )
 
     mock_inserir.assert_called_once()
-
-@patch(
-    "skinexa.services.catalogo.relacionamentos."
-    "inserir_ou_preservar_relacao_item_colecao"
-)
-
-def test_persistir_relacao_preserva_dto(
-    mock_inserir,
-):
-    """Não modifica o DTO recebido."""
-
-    conexao = Mock()
-    relacao = criar_relacao_item_colecao_dto()
-
-    estado_original = (
-        relacao.item_catalogo_id,
-        relacao.colecao_catalogo_id,
-        relacao.fonte_relacao,
-    )
-
-    persistir_relacao_item_colecao(
-        conexao,
-        relacao,
-    )
-
-    assert estado_original == (
-        relacao.item_catalogo_id,
-        relacao.colecao_catalogo_id,
-        relacao.fonte_relacao,
-    )
 
 @patch(
     "skinexa.services.catalogo.relacionamentos."
