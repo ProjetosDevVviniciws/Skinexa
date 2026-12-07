@@ -1022,38 +1022,13 @@ def obter_itens_catalogo_ids_por_skin_ids(
         """
         SELECT
             id,
-            CASE
-                WHEN JSON_VALID(metadados_origem)
-                THEN JSON_UNQUOTE(
-                    JSON_EXTRACT(
-                        metadados_origem,
-                        '$.skin_id'
-                    )
-                )
-                ELSE NULL
-            END AS skin_id
+            skin_id_origem AS skin_id
+
         FROM itens_catalogo
+
         WHERE app_id = :app_id
-          AND CASE
-                WHEN JSON_VALID(metadados_origem)
-                THEN JSON_UNQUOTE(
-                    JSON_EXTRACT(
-                        metadados_origem,
-                        '$.fonte'
-                    )
-                )
-                ELSE NULL
-              END = :fonte
-          AND CASE
-                WHEN JSON_VALID(metadados_origem)
-                THEN JSON_UNQUOTE(
-                    JSON_EXTRACT(
-                        metadados_origem,
-                        '$.skin_id'
-                    )
-                )
-                ELSE NULL
-              END IN :skin_ids
+          AND fonte_origem = :fonte
+          AND skin_id_origem IN :skin_ids
         """
     ).bindparams(
         bindparam(
