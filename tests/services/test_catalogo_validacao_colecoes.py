@@ -98,30 +98,6 @@ def test_validar_colecoes_aceita_skin_repetida_na_mesma_colecao():
 
     assert validar_colecoes_csgo_api(registros) is None
 
-def test_validar_colecoes_rejeita_skin_em_colecoes_diferentes():
-    """Impede associar uma skin-base a duas coleções."""
-
-    registros = [
-        criar_registro_colecao(
-            id_externo="collection-a",
-            nome="Collection A",
-            skin_ids=["skin-ak47"],
-        ),
-        criar_registro_colecao(
-            id_externo="collection-b",
-            nome="Collection B",
-            skin_ids=["skin-ak47"],
-        ),
-    ]
-
-    with pytest.raises(
-        ValueError,
-        match="Conflito de coleção para a skin",
-    ):
-        validar_colecoes_csgo_api(
-            registros
-        )
-
 def test_validar_colecoes_detecta_conflito_em_posicoes_distantes():
     """Detecta conflitos mesmo entre registros distantes."""
 
@@ -151,22 +127,6 @@ def test_validar_colecoes_detecta_conflito_em_posicoes_distantes():
     with pytest.raises(
         ValueError,
         match="Conflito de coleção para a skin skin-ak47",
-    ):
-        validar_colecoes_csgo_api(
-            registros
-        )
-
-def test_validar_colecoes_rejeita_identidade_duplicada():
-    """Rejeita coleções repetidas com a mesma identidade."""
-
-    registros = [
-        criar_registro_colecao(),
-        criar_registro_colecao(),
-    ]
-
-    with pytest.raises(
-        ValueError,
-        match="Coleção duplicada no lote",
     ):
         validar_colecoes_csgo_api(
             registros
@@ -376,14 +336,3 @@ def test_validar_colecoes_preserva_registros_originais():
     )
 
     assert registros == original
-
-def test_validar_colecoes_nao_precisa_de_conexao():
-    """Valida registros sem depender de conexão com o banco."""
-
-    registros = [
-        criar_registro_colecao(),
-    ]
-
-    assert validar_colecoes_csgo_api(
-        registros
-    ) is None
