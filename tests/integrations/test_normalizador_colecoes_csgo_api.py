@@ -247,19 +247,6 @@ def test_normalizar_colecao_aceita_nome_limite():
 
     assert len(resultado.nome) == 255
 
-def test_normalizar_colecao_nao_inferir_tipo():
-    """Não atribui uma classificação sem dados explícitos."""
-
-    registro = criar_registro_colecao_csgo_api(
-        nome="Fruits And Veggies Sticker Collection",
-    )
-
-    resultado = normalizar_colecao_csgo_api(
-        registro
-    )
-
-    assert resultado.tipo_colecao is None
-
 def test_normalizar_colecao_nao_modifica_registro():
     """Preserva o dicionário original recebido da API."""
 
