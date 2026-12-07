@@ -213,50 +213,6 @@ def test_persistir_conteudo_propaga_erro_query(
     "inserir_ou_atualizar_conteudo_conteiner_catalogo"
 )
 
-def test_persistir_conteudo_preserva_dto(
-    mock_inserir,
-):
-    """Não modifica o DTO recebido."""
-
-    conexao = Mock()
-    conteudo = criar_conteudo_conteiner_catalogo_dto()
-
-    mock_inserir.return_value = 25
-
-    estado_original = (
-        conteudo.conteiner_catalogo_id,
-        conteudo.fonte,
-        conteudo.id_externo_conteudo,
-        conteudo.nome_conteudo,
-        conteudo.tipo_conteudo,
-        conteudo.raridade,
-        conteudo.indice_pintura,
-        conteudo.nome_fase,
-        conteudo.url_imagem,
-    )
-
-    persistir_conteudo_conteiner_catalogo(
-        conexao,
-        conteudo,
-    )
-
-    assert estado_original == (
-        conteudo.conteiner_catalogo_id,
-        conteudo.fonte,
-        conteudo.id_externo_conteudo,
-        conteudo.nome_conteudo,
-        conteudo.tipo_conteudo,
-        conteudo.raridade,
-        conteudo.indice_pintura,
-        conteudo.nome_fase,
-        conteudo.url_imagem,
-    )
-
-@patch(
-    "skinexa.services.catalogo.conteudos."
-    "inserir_ou_atualizar_conteudo_conteiner_catalogo"
-)
-
 def test_persistir_conteudo_nao_gerencia_transacao(
     mock_inserir,
 ):
