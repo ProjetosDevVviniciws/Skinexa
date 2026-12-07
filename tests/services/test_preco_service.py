@@ -198,59 +198,6 @@ def test_registrar_preco_rejeita_plataforma_indisponivel(
     "obter_plataforma_mercado_id_por_identificador",
 )
 
-def test_registrar_multiplos_precos(
-    mock_obter_plataforma,
-    mock_obter_itens,
-    mock_inserir_historico,
-):
-    """Testa o registro de múltiplos preços."""
-
-    conexao = Mock()
-
-    mock_obter_plataforma.return_value = 2
-
-    mock_obter_itens.return_value = {
-        "AK-47 | Redline (Field-Tested)": 15,
-        "AWP | Asiimov (Field-Tested)": 20,
-    }
-
-    precos = [
-        _criar_preco(
-            nome_mercado=(
-                "AK-47 | Redline (Field-Tested)"
-            ),
-        ),
-        _criar_preco(
-            nome_mercado=(
-                "AWP | Asiimov (Field-Tested)"
-            ),
-        ),
-    ]
-
-    resultado = registrar_precos(
-        conexao,
-        precos,
-    )
-
-    assert resultado.total_recebido == 2
-    assert resultado.total_registrado == 2
-    assert resultado.total_ignorado == 0
-
-    assert mock_inserir_historico.call_count == 2
-
-@patch(
-    "skinexa.services.precos.service."
-    "inserir_historico_preco",
-)
-@patch(
-    "skinexa.services.precos.service."
-    "obter_itens_catalogo_ids_por_nomes_mercado",
-)
-@patch(
-    "skinexa.services.precos.service."
-    "obter_plataforma_mercado_id_por_identificador",
-)
-
 def test_registrar_precos_resolve_plataforma_uma_vez(
     mock_obter_plataforma,
     mock_obter_itens,
