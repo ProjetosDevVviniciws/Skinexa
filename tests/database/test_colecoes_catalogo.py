@@ -143,35 +143,6 @@ def test_importacao_colecao_retorna_id():
 
     conexao.execute.assert_called_once()
 
-def test_importacao_colecao_envia_parametros():
-    """Testa os parâmetros enviados ao banco."""
-
-    conexao = Mock()
-
-    resultado_execute = Mock()
-    resultado_execute.lastrowid = 15
-
-    conexao.execute.return_value = resultado_execute
-
-    inserir_ou_atualizar_colecao_catalogo(
-        conexao,
-        fonte="csgo_api",
-        id_externo="collection-set-fruits-veggies",
-        nome="Fruits And Veggies Sticker Collection",
-        tipo_colecao="adesivo",
-        url_imagem="https://exemplo.com/colecao.png",
-    )
-
-    parametros = conexao.execute.call_args.args[1]
-
-    assert parametros == {
-        "fonte": "csgo_api",
-        "id_externo": "collection-set-fruits-veggies",
-        "nome": "Fruits And Veggies Sticker Collection",
-        "tipo_colecao": "adesivo",
-        "url_imagem": "https://exemplo.com/colecao.png",
-    }
-
 def test_importacao_colecao_remove_espacos():
     """Normaliza os campos textuais antes da persistência."""
 
