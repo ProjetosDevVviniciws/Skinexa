@@ -1144,28 +1144,8 @@ def bloquear_itens_catalogo_por_skin_ids(
         FROM itens_catalogo AS i
 
         WHERE i.app_id = :app_id
-
-          AND CASE
-                WHEN JSON_VALID(i.metadados_origem)
-                THEN JSON_UNQUOTE(
-                    JSON_EXTRACT(
-                        i.metadados_origem,
-                        '$.fonte'
-                    )
-                )
-                ELSE NULL
-              END = :fonte
-
-          AND CASE
-                WHEN JSON_VALID(i.metadados_origem)
-                THEN JSON_UNQUOTE(
-                    JSON_EXTRACT(
-                        i.metadados_origem,
-                        '$.skin_id'
-                    )
-                )
-                ELSE NULL
-              END IN :skin_ids
+          AND i.fonte_origem = :fonte
+          AND i.skin_id_origem IN :skin_ids
 
         ORDER BY
             i.id ASC
