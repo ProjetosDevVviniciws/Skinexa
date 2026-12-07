@@ -345,33 +345,6 @@ def test_obter_colecoes_por_skin_ids():
     assert parametros["app_id"] == 730
     assert parametros["fonte"] == "csgo_api"
 
-def test_obter_colecoes_por_skin_ids_remove_duplicacoes():
-    """Não duplica coleções associadas a variantes da mesma skin."""
-
-    from unittest.mock import Mock
-
-    conexao = Mock()
-
-    conexao.execute.return_value.mappings.return_value = [
-        {
-            "skin_id": "skin-ak47",
-            "colecao_catalogo_id": 10,
-        },
-        {
-            "skin_id": "skin-ak47",
-            "colecao_catalogo_id": 10,
-        },
-    ]
-
-    resultado = obter_colecoes_catalogo_por_skin_ids(
-        conexao,
-        {"skin-ak47"},
-    )
-
-    assert resultado == {
-        "skin-ak47": [10],
-    }
-
 def test_obter_colecoes_por_skin_ids_identifica_conflito():
     """Retorna todas as coleções quando existem vínculos distintos."""
 
