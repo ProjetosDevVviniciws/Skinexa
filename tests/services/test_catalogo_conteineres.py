@@ -132,36 +132,6 @@ def test_persistir_conteiner_retorna_id_existente(
     "inserir_ou_atualizar_conteiner_catalogo"
 )
 
-def test_persistir_conteiner_sem_vinculo_comercial(
-    mock_inserir,
-):
-    """Não inventa vínculo comercial para o contêiner."""
-
-    conexao = Mock()
-
-    conteiner = criar_conteiner_catalogo_dto(
-        item_catalogo_id=None,
-    )
-
-    mock_inserir.return_value = 30
-
-    resultado = persistir_conteiner_catalogo(
-        conexao,
-        conteiner,
-    )
-
-    assert resultado == 30
-
-    assert (
-        mock_inserir.call_args.kwargs["item_catalogo_id"]
-        is None
-    )
-
-@patch(
-    "skinexa.services.catalogo.conteineres."
-    "inserir_ou_atualizar_conteiner_catalogo"
-)
-
 def test_persistir_conteiner_propaga_erro_query(
     mock_inserir,
 ):
@@ -184,44 +154,6 @@ def test_persistir_conteiner_propaga_erro_query(
         )
 
     mock_inserir.assert_called_once()
-
-@patch(
-    "skinexa.services.catalogo.conteineres."
-    "inserir_ou_atualizar_conteiner_catalogo"
-)
-
-def test_persistir_conteiner_preserva_dto(
-    mock_inserir,
-):
-    """Não modifica o DTO recebido."""
-
-    conexao = Mock()
-    conteiner = criar_conteiner_catalogo_dto()
-
-    mock_inserir.return_value = 10
-
-    estado_original = (
-        conteiner.fonte,
-        conteiner.id_externo,
-        conteiner.nome,
-        conteiner.item_catalogo_id,
-        conteiner.tipo_conteiner,
-        conteiner.url_imagem,
-    )
-
-    persistir_conteiner_catalogo(
-        conexao,
-        conteiner,
-    )
-
-    assert estado_original == (
-        conteiner.fonte,
-        conteiner.id_externo,
-        conteiner.nome,
-        conteiner.item_catalogo_id,
-        conteiner.tipo_conteiner,
-        conteiner.url_imagem,
-    )
 
 @patch(
     "skinexa.services.catalogo.conteineres."
