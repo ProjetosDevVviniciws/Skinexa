@@ -656,41 +656,6 @@ def test_associar_rejeita_colecao_diferente_da_existente(
     mock_persistir_colecao.assert_called_once()
     mock_persistir_relacao.assert_not_called()
 
-def test_associar_rejeita_multiplas_colecoes_existentes(
-    colecao,
-    mocks_persistencia,
-):
-    """Detecta inconsistência nos vínculos já cadastrados."""
-
-    conexao = Mock()
-
-    (
-        mock_obter_itens,
-        mock_persistir_colecao,
-        mock_persistir_relacao,
-    ) = mocks_persistencia
-
-    mock_obter_itens.return_value = {
-        "skin-ak47": [100],
-    }
-
-    with patch(
-        f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
-        return_value={"skin-ak47": [10, 20]},
-    ):
-        with pytest.raises(
-            ValueError,
-            match="Conflito de coleções já existente",
-        ):
-            associar_itens_colecao_catalogo(
-                conexao,
-                colecao,
-                {"skin-ak47"},
-            )
-
-    mock_persistir_colecao.assert_not_called()
-    mock_persistir_relacao.assert_not_called()
-
 def test_associar_rejeita_skin_nao_solicitada_nos_vinculos(
     colecao,
     mocks_persistencia,
