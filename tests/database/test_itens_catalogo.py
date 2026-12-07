@@ -1399,8 +1399,11 @@ def test_obter_itens_por_skin_ids_rejeita_id_comercial_invalido():
             {"skin-ak47"},
         )
 
-def test_obter_itens_por_skin_ids_utiliza_json_e_parametros():
-    """Verifica os filtros de origem e o uso de parâmetros."""
+def test_obter_itens_por_skin_ids_utiliza_colunas_geradas_e_parametros():
+    """
+    Verifica o uso das colunas geradas e dos parâmetros
+    na resolução dos itens comerciais por skin_id.
+    """
 
     conexao = Mock()
 
@@ -1411,24 +1414,39 @@ def test_obter_itens_por_skin_ids_utiliza_json_e_parametros():
         {"skin-ak47"},
     )
 
+    conexao.execute.assert_called_once()
+
     consulta = conexao.execute.call_args.args[0]
     parametros = conexao.execute.call_args.args[1]
 
     sql = str(consulta)
 
-    assert "JSON_VALID(metadados_origem)" in sql
-    assert "$.skin_id" in sql
-    assert "$.fonte" in sql
+    assert "FROM itens_catalogo" in sql
+
+    assert "skin_id_origem AS skin_id" in sql
+
     assert "app_id = :app_id" in sql
+    assert "fonte_origem = :fonte" in sql
+    assert "skin_id_origem IN" in sql
+
+    assert "JSON_VALID" not in sql
+    assert "JSON_EXTRACT" not in sql
+    assert "JSON_UNQUOTE" not in sql
 
     assert "IN (__[POSTCOMPILE_skin_ids])" in sql
 
     assert "skin_ids" in consulta._bindparams
-    assert consulta._bindparams["skin_ids"].expanding is True
 
-    assert parametros["app_id"] == 730
-    assert parametros["fonte"] == "csgo_api"
-    assert parametros["skin_ids"] == ("skin-ak47",)
+    assert (
+        consulta._bindparams["skin_ids"].expanding
+        is True
+    )
+
+    assert parametros == {
+        "app_id": 730,
+        "fonte": "csgo_api",
+        "skin_ids": ("skin-ak47",),
+    }
     
 def test_bloquear_itens_por_skin_ids():
     """Bloqueia as variantes comerciais das skins solicitadas."""
@@ -1720,3 +1738,29 @@ def test_bloquear_itens_nao_gerencia_transacao():
     conexao.begin.assert_not_called()
     conexao.commit.assert_not_called()
     conexao.rollback.assert_not_called()
+    
+def test_obter_itens_por_skin_ids_envia_identificadores_ordenados():
+    """Envia os skin_ids normalizados em ordem determinística."""
+
+    conexao = Mock()
+
+    conexao.execute.return_value.mappings.return_value = []
+
+    obter_itens_catalogo_ids_por_skin_ids(
+        conexao,
+        {
+            "skin-z",
+            "skin-a",
+            "skin-m",
+        },
+    )
+
+    parametros = conexao.execute.call_args.args[1]
+
+    assert parametros["skin_ids"] == (
+        "skin-a",
+        "skin-m",
+        "skin-z",
+    )
+
+    conexao.execute.assert_called_once()
