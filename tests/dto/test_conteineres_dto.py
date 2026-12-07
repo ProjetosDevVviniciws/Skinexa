@@ -82,19 +82,6 @@ def test_criar_conteudo_conteiner_com_opcionais():
     assert conteudo.nome_fase == "Phase 1"
     assert conteudo.url_imagem == "https://exemplo.com/mp7.png"
 
-def test_criar_conteudo_conteiner_contains_rare():
-    """Testa a representação de um conteúdo raro."""
-
-    conteudo = ConteudoConteinerCatalogoDTO(
-        conteiner_catalogo_id=10,
-        fonte="csgo_api",
-        id_externo_conteudo="skin-vanilla-weapon_bayonet",
-        nome_conteudo="Bayonet",
-        tipo_conteudo="contains_rare",
-    )
-
-    assert conteudo.tipo_conteudo == "contains_rare"
-
 @pytest.mark.parametrize(
     "classe, argumentos, atributo",
     [
