@@ -415,31 +415,67 @@ def test_obter_colecoes_por_skin_ids_vazio():
 
     conexao.execute.assert_not_called()
 
-def test_obter_colecoes_por_skin_ids_consulta_parametrizada():
-    """Verifica filtros JSON e parâmetros SQL."""
-
-    from unittest.mock import Mock
+def test_obter_colecoes_por_skin_ids_utiliza_colunas_geradas_e_parametros():
+    """
+    Verifica a utilização das colunas geradas indexadas,
+    preservando os relacionamentos e parâmetros SQL.
+    """
 
     conexao = Mock()
 
     conexao.execute.return_value.mappings.return_value = []
 
-    obter_colecoes_catalogo_por_skin_ids(
+    resultado = obter_colecoes_catalogo_por_skin_ids(
         conexao,
         {"skin-ak47"},
     )
 
-    consulta = conexao.execute.call_args.args[0]
-    sql = str(consulta)
+    assert resultado == {}
 
-    assert "JSON_VALID(i.metadados_origem)" in sql
-    assert "$.skin_id" in sql
-    assert "$.fonte" in sql
-    assert "c.fonte = :fonte" in sql
+    conexao.execute.assert_called_once()
+
+    consulta = conexao.execute.call_args.args[0]
+    parametros = conexao.execute.call_args.args[1]
+
+    sql = str(consulta)
+    
+    assert "i.skin_id_origem AS skin_id" in sql
     assert "i.app_id = :app_id" in sql
+    assert "i.fonte_origem = :fonte" in sql
+    assert "i.skin_id_origem IN" in sql
+
+    assert "FROM itens_catalogo AS i" in sql
+
+    assert (
+        "INNER JOIN itens_colecoes_catalogo AS ic"
+        in sql
+    )
+
+    assert "ic.item_catalogo_id = i.id" in sql
+
+    assert "INNER JOIN colecoes_catalogo AS c" in sql
+    assert "c.id = ic.colecao_catalogo_id" in sql
+
+    assert "c.fonte = :fonte" in sql
+
+    assert "JSON_VALID" not in sql
+    assert "JSON_EXTRACT" not in sql
+    assert "JSON_UNQUOTE" not in sql
+    
     assert "IN (__[POSTCOMPILE_skin_ids])" in sql
 
-    assert consulta._bindparams["skin_ids"].expanding is True
+    assert "skin_ids" in consulta._bindparams
+
+    assert (
+        consulta._bindparams["skin_ids"].expanding
+        is True
+    )
+
+    assert parametros == {
+        "app_id": 730,
+        "fonte": "csgo_api",
+        "skin_ids": ("skin-ak47",),
+    }
     
 def test_obter_colecoes_por_skin_ids_utiliza_for_update():
     """Consulta os vínculos com leitura transacional atualizada."""
