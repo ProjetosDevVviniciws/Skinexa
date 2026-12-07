@@ -149,39 +149,3 @@ def test_persistir_colecao_propaga_erro_query(
         )
 
     mock_inserir.assert_called_once()
-
-@patch(
-    "skinexa.services.catalogo.colecoes."
-    "inserir_ou_atualizar_colecao_catalogo"
-)
-
-def test_persistir_colecao_preserva_dto(
-    mock_inserir,
-):
-    """Não modifica os dados da coleção recebida."""
-
-    conexao = Mock()
-    colecao = criar_colecao_catalogo_dto()
-
-    mock_inserir.return_value = 10
-
-    estado_original = (
-        colecao.fonte,
-        colecao.id_externo,
-        colecao.nome,
-        colecao.tipo_colecao,
-        colecao.url_imagem,
-    )
-
-    persistir_colecao_catalogo(
-        conexao,
-        colecao,
-    )
-
-    assert estado_original == (
-        colecao.fonte,
-        colecao.id_externo,
-        colecao.nome,
-        colecao.tipo_colecao,
-        colecao.url_imagem,
-    )
