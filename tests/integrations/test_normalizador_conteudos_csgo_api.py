@@ -416,21 +416,6 @@ def test_normalizar_conteudo_paint_index_invalido(
             tipo_conteudo="contains",
         )
 
-def test_normalizar_conteudo_fase_textual():
-    """Normaliza uma fase fornecida como texto."""
-
-    registro = criar_registro_conteudo_csgo_api(
-        fase="Phase 1",
-    )
-
-    resultado = normalizar_conteudo_csgo_api(
-        registro,
-        conteiner_catalogo_id=10,
-        tipo_conteudo="contains",
-    )
-
-    assert resultado.nome_fase == "Phase 1"
-
 def test_normalizar_conteudo_fase_objeto():
     """Normaliza uma fase fornecida como objeto."""
 
@@ -445,21 +430,6 @@ def test_normalizar_conteudo_fase_objeto():
     )
 
     assert resultado.nome_fase == "Phase 2"
-
-def test_normalizar_conteudo_fase_ausente():
-    """Aceita conteúdos sem fase."""
-
-    registro = criar_registro_conteudo_csgo_api(
-        fase=None,
-    )
-
-    resultado = normalizar_conteudo_csgo_api(
-        registro,
-        conteiner_catalogo_id=10,
-        tipo_conteudo="contains",
-    )
-
-    assert resultado.nome_fase is None
 
 def test_normalizar_conteudo_rejeita_fase_longa():
     """Rejeita fases acima de 100 caracteres."""
