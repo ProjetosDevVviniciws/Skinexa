@@ -15,6 +15,7 @@ from skinexa.database.queries.itens_catalogo import (
     obter_item_catalogo_por_nome_mercado,
     obter_itens_catalogo_ids_por_nomes_mercado,
     obter_itens_catalogo_ids_por_skin_ids,
+    resolver_itens_catalogo_por_skin_ids_com_bloqueio,
     _obter_ordenacao_catalogo,
     inserir_ou_atualizar_item_catalogo_importacao,
     pesquisar_itens_catalogo_por_nome,
@@ -1449,13 +1450,13 @@ def test_obter_itens_por_skin_ids_utiliza_colunas_geradas_e_parametros():
     }
     
 def test_bloquear_itens_por_skin_ids():
-    """Bloqueia as variantes comerciais das skins solicitadas."""
+    """Retorna os IDs comerciais de todas as variantes das skins solicitadas."""
 
     conexao = Mock()
-    conexao.execute.return_value = [
-        (100,),
-        (101,),
-        (200,),
+    conexao.execute.return_value.mappings.return_value = [
+        {"id": 100, "skin_id": "skin-ak47"},
+        {"id": 101, "skin_id": "skin-ak47"},
+        {"id": 200, "skin_id": "skin-awp"},
     ]
 
     resultado = bloquear_itens_catalogo_por_skin_ids(
@@ -1471,16 +1472,16 @@ def test_bloquear_itens_remove_duplicacoes():
     """Retorna IDs comerciais únicos e ordenados."""
 
     conexao = Mock()
-    conexao.execute.return_value = [
-        (200,),
-        (100,),
-        (200,),
-        (101,),
+    conexao.execute.return_value.mappings.return_value = [
+        {"id": 200, "skin_id": "skin-awp"},
+        {"id": 100, "skin_id": "skin-ak47"},
+        {"id": 200, "skin_id": "skin-ak47"},
+        {"id": 101, "skin_id": "skin-ak47"},
     ]
 
     resultado = bloquear_itens_catalogo_por_skin_ids(
         conexao,
-        {"skin-ak47"},
+        {"skin-awp", "skin-ak47"},
     )
 
     assert resultado == [100, 101, 200]
@@ -1503,7 +1504,7 @@ def test_bloquear_itens_normaliza_skin_ids():
     """Remove espaços e duplicações dos identificadores."""
 
     conexao = Mock()
-    conexao.execute.return_value = []
+    conexao.execute.return_value.mappings.return_value = []
 
     bloquear_itens_catalogo_por_skin_ids(
         conexao,
@@ -1525,7 +1526,7 @@ def test_bloquear_itens_utiliza_app_id_personalizado():
     """Encaminha o app_id informado pelo chamador."""
 
     conexao = Mock()
-    conexao.execute.return_value = []
+    conexao.execute.return_value.mappings.return_value = []
 
     bloquear_itens_catalogo_por_skin_ids(
         conexao,
@@ -1538,20 +1539,18 @@ def test_bloquear_itens_utiliza_app_id_personalizado():
     assert parametros["app_id"] == 999
     assert parametros["fonte"] == "csgo_api"
 
-def test_bloquear_itens_utiliza_colunas_geradas_e_for_update():
-    """
-    Verifica a utilização das colunas geradas indexadas
-    e a preservação do bloqueio transacional.
-    """
+def test_resolver_itens_com_bloqueio_utiliza_colunas_geradas_e_for_update():
+    """Confere a seleção de ID e skin_id e os filtros por colunas geradas no SQL com FOR UPDATE."""
 
     conexao = Mock()
-    conexao.execute.return_value = []
+    conexao.execute.return_value.mappings.return_value = []
 
-    bloquear_itens_catalogo_por_skin_ids(
+    resultado = resolver_itens_catalogo_por_skin_ids_com_bloqueio(
         conexao,
         {"skin-ak47"},
     )
 
+    assert resultado == {}
     conexao.execute.assert_called_once()
 
     consulta = conexao.execute.call_args.args[0]
@@ -1559,6 +1558,7 @@ def test_bloquear_itens_utiliza_colunas_geradas_e_for_update():
 
     sql = str(consulta)
 
+    assert "SELECT i.id, i.skin_id_origem AS skin_id" in " ".join(sql.split())
     assert "FROM itens_catalogo AS i" in sql
 
     assert "i.app_id = :app_id" in sql
@@ -1706,8 +1706,8 @@ def test_bloquear_itens_rejeita_id_comercial_invalido(
     """Rejeita IDs internos inválidos retornados pelo banco."""
 
     conexao = Mock()
-    conexao.execute.return_value = [
-        (item_id,),
+    conexao.execute.return_value.mappings.return_value = [
+        {"id": item_id, "skin_id": "skin-ak47"},
     ]
 
     with pytest.raises(
@@ -1740,8 +1740,8 @@ def test_bloquear_itens_nao_gerencia_transacao():
     """Mantém o controle transacional no chamador."""
 
     conexao = Mock()
-    conexao.execute.return_value = [
-        (100,),
+    conexao.execute.return_value.mappings.return_value = [
+        {"id": 100, "skin_id": "skin-ak47"},
     ]
 
     bloquear_itens_catalogo_por_skin_ids(
@@ -1753,6 +1753,53 @@ def test_bloquear_itens_nao_gerencia_transacao():
     conexao.commit.assert_not_called()
     conexao.rollback.assert_not_called()
     
+def test_resolver_itens_com_bloqueio_agrupa_variantes_por_skin():
+    """Agrupa IDs comerciais por skin em ordem determinística, sem duplicatas."""
+    
+    conexao = Mock()
+    conexao.execute.return_value.mappings.return_value = [
+        {"id": 200, "skin_id": "skin-awp"},
+        {"id": 101, "skin_id": "skin-ak47"},
+        {"id": 100, "skin_id": "skin-ak47"},
+        {"id": 101, "skin_id": "skin-ak47"},
+    ]
+
+    resultado = resolver_itens_catalogo_por_skin_ids_com_bloqueio(
+        conexao,
+        {"skin-awp", "skin-ak47", "skin-ausente"},
+    )
+
+    assert list(resultado.items()) == [
+        ("skin-ak47", [100, 101]),
+        ("skin-awp", [200]),
+    ]
+    conexao.execute.assert_called_once()
+
+@pytest.mark.parametrize(
+    ("registro", "mensagem"),
+    [
+        ({"id": 100, "skin_id": "skin-outra"}, "skin_id não solicitado"),
+        ({"id": 100, "skin_id": None}, "skin_id não solicitado"),
+        ({"id": 100}, "registro inválido"),
+        ({"skin_id": "skin-ak47"}, "registro inválido"),
+    ],
+)
+
+def test_resolver_itens_com_bloqueio_rejeita_registro_invalido(
+    registro,
+    mensagem,
+):
+    """Rejeita registros com campos ausentes ou skin_id inválido ou não solicitado."""
+    
+    conexao = Mock()
+    conexao.execute.return_value.mappings.return_value = [registro]
+
+    with pytest.raises(RuntimeError, match=mensagem):
+        resolver_itens_catalogo_por_skin_ids_com_bloqueio(
+            conexao,
+            {"skin-ak47"},
+        )
+
 def test_obter_itens_por_skin_ids_envia_identificadores_ordenados():
     """Envia os skin_ids normalizados em ordem determinística."""
 
