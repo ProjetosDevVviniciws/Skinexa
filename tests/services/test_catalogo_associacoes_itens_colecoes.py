@@ -2,6 +2,10 @@ from unittest.mock import Mock, call, patch
 
 import pytest
 
+from skinexa.database.queries.itens_catalogo import (
+    resolver_itens_catalogo_por_skin_ids_com_bloqueio,
+)
+
 from skinexa.dto.catalogo.colecoes import (
     ColecaoCatalogoDTO,
     RelacaoItemColecaoDTO,
@@ -32,11 +36,8 @@ def mocks_persistencia():
 
     with (
         patch(
-            f"{MODULO}.bloquear_itens_catalogo_por_skin_ids"
-        ) as mock_bloquear_itens,
-        patch(
-            f"{MODULO}.obter_itens_catalogo_ids_por_skin_ids"
-        ) as mock_obter_itens,
+            f"{MODULO}.resolver_itens_catalogo_por_skin_ids_com_bloqueio"
+        ) as mock_resolver_itens,
         patch(
             f"{MODULO}.obter_colecoes_catalogo_por_skin_ids"
         ) as mock_obter_colecoes,
@@ -47,13 +48,12 @@ def mocks_persistencia():
             f"{MODULO}.persistir_relacao_item_colecao"
         ) as mock_persistir_relacao,
     ):
-        mock_bloquear_itens.return_value = []
-        mock_obter_itens.return_value = {}
+        mock_resolver_itens.return_value = {}
         mock_obter_colecoes.return_value = {}
         mock_persistir_colecao.return_value = 10
 
         yield (
-            mock_obter_itens,
+            mock_resolver_itens,
             mock_persistir_colecao,
             mock_persistir_relacao,
         )
@@ -67,12 +67,12 @@ def test_associar_itens_colecao_catalogo(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100, 101, 102],
     }
 
@@ -84,7 +84,7 @@ def test_associar_itens_colecao_catalogo(
 
     assert resultado == (10, 3, 0)
 
-    mock_obter_itens.assert_called_once_with(
+    mock_resolver_itens.assert_called_once_with(
         conexao,
         {"skin-ak47"},
     )
@@ -130,12 +130,12 @@ def test_associar_multiplas_skins_colecao(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         _,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100, 101],
         "skin-awp": [200, 201],
     }
@@ -167,12 +167,12 @@ def test_associar_skin_sem_correspondencia(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100, 101],
     }
 
@@ -196,12 +196,12 @@ def test_associar_todas_skins_sem_correspondencia(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {}
+    mock_resolver_itens.return_value = {}
 
     resultado = associar_itens_colecao_catalogo(
         conexao,
@@ -223,12 +223,12 @@ def test_associar_remove_ids_comerciais_duplicados(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         _,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100, 100, 101],
         "skin-awp": [101, 200],
     }
@@ -257,12 +257,12 @@ def test_associar_normaliza_skin_ids(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         _,
         _,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100],
     }
 
@@ -274,7 +274,7 @@ def test_associar_normaliza_skin_ids(
 
     assert resultado == (10, 1, 0)
 
-    mock_obter_itens.assert_called_once_with(
+    mock_resolver_itens.assert_called_once_with(
         conexao,
         {"skin-ak47"},
     )
@@ -288,7 +288,7 @@ def test_associar_conjunto_vazio(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
@@ -301,7 +301,7 @@ def test_associar_conjunto_vazio(
 
     assert resultado == (10, 0, 0)
 
-    mock_obter_itens.assert_called_once_with(
+    mock_resolver_itens.assert_called_once_with(
         conexao,
         set(),
     )
@@ -328,7 +328,7 @@ def test_associar_rejeita_skin_ids_sem_set(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
@@ -343,7 +343,7 @@ def test_associar_rejeita_skin_ids_sem_set(
             skin_ids,
         )
 
-    mock_obter_itens.assert_not_called()
+    mock_resolver_itens.assert_not_called()
     mock_persistir_colecao.assert_not_called()
     mock_persistir_relacao.assert_not_called()
 
@@ -367,7 +367,7 @@ def test_associar_rejeita_skin_id_invalido(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
@@ -379,7 +379,7 @@ def test_associar_rejeita_skin_id_invalido(
             {skin_id},
         )
 
-    mock_obter_itens.assert_not_called()
+    mock_resolver_itens.assert_not_called()
     mock_persistir_colecao.assert_not_called()
     mock_persistir_relacao.assert_not_called()
 
@@ -392,14 +392,15 @@ def test_associar_rejeita_skin_id_nao_solicitado(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
-        "skin-outra": [100],
-    }
+    mock_resolver_itens.side_effect = resolver_itens_catalogo_por_skin_ids_com_bloqueio
+    conexao.execute.return_value.mappings.return_value = [
+        {"id": 100, "skin_id": "skin-outra"},
+    ]
 
     with pytest.raises(
         RuntimeError,
@@ -435,18 +436,19 @@ def test_associar_rejeita_item_comercial_invalido(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
-        "skin-ak47": [item_id],
-    }
+    mock_resolver_itens.side_effect = resolver_itens_catalogo_por_skin_ids_com_bloqueio
+    conexao.execute.return_value.mappings.return_value = [
+        {"id": item_id, "skin_id": "skin-ak47"},
+    ]
 
     with pytest.raises(
         RuntimeError,
-        match="IDs comerciais inválidos",
+        match="ID comercial inválido",
     ):
         associar_itens_colecao_catalogo(
             conexao,
@@ -476,12 +478,12 @@ def test_associar_rejeita_colecao_id_invalido(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100],
     }
 
@@ -499,37 +501,6 @@ def test_associar_rejeita_colecao_id_invalido(
 
     mock_persistir_relacao.assert_not_called()
 
-def test_associar_propaga_erro_consulta(
-    colecao,
-    mocks_persistencia,
-):
-    """Propaga falha da consulta sem iniciar persistência."""
-
-    conexao = Mock()
-
-    (
-        mock_obter_itens,
-        mock_persistir_colecao,
-        mock_persistir_relacao,
-    ) = mocks_persistencia
-
-    mock_obter_itens.side_effect = RuntimeError(
-        "Falha ao consultar itens."
-    )
-
-    with pytest.raises(
-        RuntimeError,
-        match="Falha ao consultar itens",
-    ):
-        associar_itens_colecao_catalogo(
-            conexao,
-            colecao,
-            {"skin-ak47"},
-        )
-
-    mock_persistir_colecao.assert_not_called()
-    mock_persistir_relacao.assert_not_called()
-
 def test_associar_propaga_erro_persistencia(
     colecao,
     mocks_persistencia,
@@ -539,12 +510,12 @@ def test_associar_propaga_erro_persistencia(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         _,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100],
     }
 
@@ -571,12 +542,12 @@ def test_associar_nao_gerencia_transacao(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         _,
         _,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100],
     }
 
@@ -599,12 +570,12 @@ def test_associar_permite_colecao_ja_vinculada(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         _,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100, 101],
     }
 
@@ -630,12 +601,12 @@ def test_associar_rejeita_colecao_diferente_da_existente(
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100, 101],
     }
 
@@ -757,98 +728,78 @@ def test_associar_propaga_erro_consulta_vinculos(
     mock_persistir_colecao.assert_not_called()
     mock_persistir_relacao.assert_not_called()
     
-def test_associar_bloqueia_antes_de_consultar_e_persistir(
+def test_associar_resolve_itens_com_um_unico_select_bloqueante(
     colecao,
 ):
-    """Garante a ordem bloqueio, consultas e persistência."""
-
-    from unittest.mock import ANY, call
+    """Usa os IDs bloqueados para persistir vínculos na mesma conexão."""
 
     conexao = Mock()
+    conexao.execute.return_value.mappings.return_value = [
+        {"id": 200, "skin_id": "skin-awp"},
+        {"id": 101, "skin_id": "skin-ak47"},
+        {"id": 100, "skin_id": "skin-ak47"},
+        {"id": 101, "skin_id": "skin-ak47"},
+    ]
+    skin_ids = {"skin-ak47", "skin-awp", "skin-ausente"}
 
     with (
         patch(
-            f"{MODULO}.bloquear_itens_catalogo_por_skin_ids"
-        ) as mock_bloquear,
-        patch(
-            f"{MODULO}.obter_itens_catalogo_ids_por_skin_ids"
-        ) as mock_obter_itens,
-        patch(
-            f"{MODULO}.obter_colecoes_catalogo_por_skin_ids"
+            f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
+            return_value={},
         ) as mock_obter_colecoes,
         patch(
-            f"{MODULO}.persistir_colecao_catalogo"
+            f"{MODULO}.persistir_colecao_catalogo",
+            return_value=10,
         ) as mock_persistir_colecao,
         patch(
-            f"{MODULO}.persistir_relacao_item_colecao"
+            f"{MODULO}.persistir_relacao_item_colecao",
         ) as mock_persistir_relacao,
     ):
-        mock_bloquear.return_value = [100]
-        mock_obter_itens.return_value = {
-            "skin-ak47": [100],
-        }
-        mock_obter_colecoes.return_value = {}
-        mock_persistir_colecao.return_value = 10
-
         ordem = Mock()
-
-        ordem.attach_mock(mock_bloquear, "bloquear")
-        ordem.attach_mock(mock_obter_itens, "itens")
+        ordem.attach_mock(conexao.execute, "resolver_itens")
         ordem.attach_mock(mock_obter_colecoes, "colecoes")
-        ordem.attach_mock(
-            mock_persistir_colecao,
-            "persistir_colecao",
-        )
-        ordem.attach_mock(
-            mock_persistir_relacao,
-            "persistir_relacao",
-        )
+        ordem.attach_mock(mock_persistir_colecao, "persistir_colecao")
+        ordem.attach_mock(mock_persistir_relacao, "persistir_relacao")
 
         resultado = associar_itens_colecao_catalogo(
             conexao,
             colecao,
-            {"skin-ak47"},
+            skin_ids,
         )
 
-        assert resultado == (10, 1, 0)
-
-        assert ordem.mock_calls == [
-            call.bloquear(
-                conexao,
-                {"skin-ak47"},
-            ),
-            call.itens(
-                conexao,
-                {"skin-ak47"},
-            ),
-            call.colecoes(
-                conexao,
-                {"skin-ak47"},
-            ),
-            call.persistir_colecao(
-                conexao,
-                colecao,
-            ),
+    assert resultado == (10, 3, 1)
+    conexao.execute.assert_called_once()
+    consulta, parametros = conexao.execute.call_args.args
+    assert "FOR UPDATE" in str(consulta)
+    assert ordem.mock_calls == [
+        call.resolver_itens(consulta, parametros),
+        call.resolver_itens().mappings(),
+        call.colecoes(conexao, skin_ids),
+        call.persistir_colecao(conexao, colecao),
+        *[
             call.persistir_relacao(
                 conexao,
-                ANY,
-            ),
-        ]
+                RelacaoItemColecaoDTO(
+                    item_catalogo_id=item_id,
+                    colecao_catalogo_id=10,
+                    fonte_relacao="csgo_api",
+                ),
+            )
+            for item_id in (100, 101, 200)
+        ],
+    ]
 
 def test_associar_interrompe_se_bloqueio_falhar(
     colecao,
 ):
-    """Não consulta nem persiste quando o bloqueio falha."""
+    """Aborta a associação antes de consultar vínculos ou gravar se a resolução bloqueante falhar."""
 
     conexao = Mock()
 
     with (
         patch(
-            f"{MODULO}.bloquear_itens_catalogo_por_skin_ids"
-        ) as mock_bloquear,
-        patch(
-            f"{MODULO}.obter_itens_catalogo_ids_por_skin_ids"
-        ) as mock_obter_itens,
+            f"{MODULO}.resolver_itens_catalogo_por_skin_ids_com_bloqueio"
+        ) as mock_resolver_itens,
         patch(
             f"{MODULO}.obter_colecoes_catalogo_por_skin_ids"
         ) as mock_obter_colecoes,
@@ -859,7 +810,7 @@ def test_associar_interrompe_se_bloqueio_falhar(
             f"{MODULO}.persistir_relacao_item_colecao"
         ) as mock_persistir_relacao,
     ):
-        mock_bloquear.side_effect = RuntimeError(
+        mock_resolver_itens.side_effect = RuntimeError(
             "Falha ao adquirir bloqueio."
         )
 
@@ -873,12 +824,11 @@ def test_associar_interrompe_se_bloqueio_falhar(
                 {"skin-ak47"},
             )
 
-        mock_bloquear.assert_called_once_with(
+        mock_resolver_itens.assert_called_once_with(
             conexao,
             {"skin-ak47"},
         )
 
-        mock_obter_itens.assert_not_called()
         mock_obter_colecoes.assert_not_called()
         mock_persistir_colecao.assert_not_called()
         mock_persistir_relacao.assert_not_called()
@@ -887,30 +837,24 @@ def test_associar_bloqueia_antes_de_detectar_conflito(
     colecao,
     mocks_persistencia,
 ):
-    """Verifica que o conflito é analisado após o bloqueio."""
+    """Rejeita vínculos existentes com várias coleções antes de persistir."""
 
     conexao = Mock()
 
     (
-        mock_obter_itens,
+        mock_resolver_itens,
         mock_persistir_colecao,
         mock_persistir_relacao,
     ) = mocks_persistencia
 
-    mock_obter_itens.return_value = {
+    mock_resolver_itens.return_value = {
         "skin-ak47": [100, 101],
     }
 
-    with (
-        patch(
-            f"{MODULO}.bloquear_itens_catalogo_por_skin_ids",
-            return_value=[100, 101],
-        ) as mock_bloquear,
-        patch(
-            f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
-            return_value={"skin-ak47": [10, 20]},
-        ) as mock_obter_colecoes,
-    ):
+    with patch(
+        f"{MODULO}.obter_colecoes_catalogo_por_skin_ids",
+        return_value={"skin-ak47": [10, 20]},
+    ) as mock_obter_colecoes:
         with pytest.raises(
             ValueError,
             match="Conflito de coleções já existente",
@@ -921,7 +865,7 @@ def test_associar_bloqueia_antes_de_detectar_conflito(
                 {"skin-ak47"},
             )
 
-        mock_bloquear.assert_called_once_with(
+        mock_resolver_itens.assert_called_once_with(
             conexao,
             {"skin-ak47"},
         )
@@ -943,8 +887,8 @@ def test_associar_encaminha_skin_ids_normalizados_ao_bloqueio(
     conexao = Mock()
 
     with patch(
-        f"{MODULO}.bloquear_itens_catalogo_por_skin_ids",
-        return_value=[],
+        f"{MODULO}.resolver_itens_catalogo_por_skin_ids_com_bloqueio",
+        return_value={},
     ) as mock_bloquear:
         associar_itens_colecao_catalogo(
             conexao,
@@ -973,8 +917,8 @@ def test_associar_nao_gerencia_transacao_apos_bloqueio(
     conexao = Mock()
 
     with patch(
-        f"{MODULO}.bloquear_itens_catalogo_por_skin_ids",
-        return_value=[100],
+        f"{MODULO}.resolver_itens_catalogo_por_skin_ids_com_bloqueio",
+        return_value={"skin-ak47": [100]},
     ) as mock_bloquear:
         associar_itens_colecao_catalogo(
             conexao,
