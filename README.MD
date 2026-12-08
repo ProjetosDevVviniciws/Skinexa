@@ -18,11 +18,7 @@
 
 ## 📖 Sobre o projeto
 
-O **Skinexa** é um projeto pessoal de engenharia de software desenvolvido com o objetivo de centralizar informações relacionadas ao mercado de itens do Counter-Strike 2.
-
-A plataforma busca reunir dados provenientes de diferentes marketplaces em uma única interface, permitindo pesquisar itens, comparar preços, acompanhar históricos e variações de valor e, futuramente, configurar alertas personalizados.
-
-Além de solucionar um problema real enfrentado pela comunidade, o projeto tem como objetivo aplicar boas práticas de desenvolvimento de software, arquitetura, segurança, persistência de dados, testes automatizados e integração com APIs externas.
+O **Skinexa** é um projeto pessoal de engenharia de software voltado ao acompanhamento do mercado de itens do Counter-Strike 2. Seu desenvolvimento reúne práticas de arquitetura, segurança, persistência de dados, testes automatizados e integração com APIs externas.
 
 ## 🎯 Problema
 
@@ -39,24 +35,14 @@ Essa fragmentação dificulta o acompanhamento do mercado e torna o processo pou
 
 ## 💡 Solução
 
-O Skinexa busca centralizar essas informações em uma única plataforma.
-
-A versão 1.0 está sendo desenvolvida para permitir que o usuário:
-
-- pesquise itens do Counter-Strike 2;
-- visualize informações detalhadas sobre cada item;
-- compare preços entre diferentes marketplaces;
-- consulte preços do Steam Community Market;
-- acompanhe históricos e variações de preços;
-- visualize gráficos e indicadores;
-- configure alertas personalizados;
-- favorite itens para acompanhamento.
-
-A arquitetura foi projetada para permitir a integração progressiva de novos marketplaces, ampliando as possibilidades de comparação de preços ao longo da evolução do projeto.
+O Skinexa reúne dados de diferentes marketplaces em uma única interface. A centralização reduz a necessidade de alternar entre plataformas para acompanhar o mercado.
 
 ## 🚀 Funcionalidades planejadas para a versão 1.0
 
-As funcionalidades abaixo representam o escopo planejado para a primeira versão do Skinexa. O progresso atual do desenvolvimento pode ser acompanhado no [Roadmap](#️-roadmap).
+A base atual inclui autenticação Steam, pesquisa e listagem no Mercado,
+consulta de preços persistidos e integrações iniciais com Skinport e
+CSFloat. O checklist do [roadmap técnico](docs/ROADMAP.md) indica o que
+já foi concluído e o que continua planejado.
 
 ### Autenticação
 
@@ -78,21 +64,17 @@ As funcionalidades abaixo representam o escopo planejado para a primeira versão
 - Buscar itens do Counter-Strike 2
 - Visualizar informações detalhadas
 - Filtrar e ordenar resultados
-- Consultar histórico de preços
-- Comparar valores entre marketplaces
 
 ### Comparação de preços
 
-- Steam Community Market
-- Skinport
-- CSFloat
+- Comparar preços da Skinport e do CSFloat, com integrações iniciais implementadas
+- Incluir o Steam Community Market como fonte de preços
 - Arquitetura preparada para integração com novos marketplaces
 
 ### Histórico de preços
 
 - Registro das coletas de preço
-- Consulta da evolução histórica
-- Variação de preços ao longo do tempo
+- Consulta da evolução e das variações de preços ao longo do tempo
 - Visualização por meio de gráficos e indicadores
 
 ### Favoritos
@@ -128,7 +110,7 @@ As funcionalidades abaixo representam o escopo planejado para a primeira versão
 
 - Python
 - Flask
-- SQLAlchemy
+- SQLAlchemy Core
 - Flask-Login
 - Flask-WTF
 
@@ -136,7 +118,7 @@ As funcionalidades abaixo representam o escopo planejado para a primeira versão
 
 - HTML5
 - CSS3
-- Bootstrap 5
+- Bootstrap 5.3
 - JavaScript
 
 ### Banco de dados
@@ -145,7 +127,8 @@ As funcionalidades abaixo representam o escopo planejado para a primeira versão
 
 ### Integrações
 
-- Steam
+- Steam OpenID e perfil básico Steam
+- CSGO-API
 - Skinport
 - CSFloat
 - Banco Central do Brasil (BCB)
@@ -222,6 +205,11 @@ poetry run pytest
 
 > ⚠️ As instruções de execução ainda podem sofrer alterações enquanto a versão 1.0 está em desenvolvimento.
 
+Após clonar o repositório, use [`.env.example`](.env.example) como
+referência para configurar o arquivo `.env` local. A aplicação precisa
+de acesso a um esquema MySQL preparado manualmente. A reprodução integral
+do esquema em um ambiente novo ainda precisa ser documentada.
+
 ```bash
 # Clonar o repositório
 git clone https://github.com/ProjetosDevVviniciws/Skinexa.git
@@ -238,23 +226,9 @@ poetry run python run.py
 
 ## 🗄️ Banco de dados
 
-O Skinexa utiliza **MySQL** para persistência dos dados da aplicação.
+O modelo de dados está sendo desenvolvido para abranger usuários e configurações, plataformas de mercado, catálogo de itens, anúncios e seus acessórios, histórico de preços, favoritos, alertas e notificações.
 
-O modelo de dados está sendo desenvolvido para suportar estruturas relacionadas a:
-
-- usuários e configurações;
-- plataformas de mercado;
-- catálogo de itens do Counter-Strike 2;
-- anúncios de marketplaces;
-- acessórios associados a anúncios;
-- histórico de preços;
-- favoritos;
-- alertas;
-- notificações.
-
-As definições do banco permanecem versionadas junto ao projeto e podem sofrer alterações durante o desenvolvimento da versão 1.0.
-
-A documentação definitiva para configuração e inicialização do banco de dados será adicionada após a consolidação do modelo de dados.
+Consulte a [documentação do banco de dados](docs/DATABASE.md) para detalhes sobre o esquema, os índices e as transações.
 
 ## 🗺️ Roadmap
 
@@ -287,8 +261,18 @@ A documentação definitiva para configuração e inicialização do banco de da
 - [ ] Aplicativo mobile
 - [ ] Push notifications
 
+## 📚 Documentação técnica
+
+- [Roadmap técnico](docs/ROADMAP.md)
+- [Estado atual do desenvolvimento](docs/STATUS.md)
+- [Arquitetura da aplicação](docs/ARCHITECTURE.md)
+- [Banco de dados](docs/DATABASE.md)
+- [Importações do catálogo](docs/IMPORTS.md)
+- [Estratégia de testes](docs/TESTING.md)
+- [Decisões arquiteturais](docs/DECISIONS.md)
+
 ## 📄 Licença
 
 Este projeto está licenciado sob a licença MIT.
 
-Consulte o arquivo **LICENSE** para mais informações.
+Consulte o arquivo [LICENSE](LICENSE) para mais informações.
