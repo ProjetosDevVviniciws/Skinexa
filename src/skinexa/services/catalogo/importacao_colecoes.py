@@ -5,8 +5,7 @@ from typing import Any
 from sqlalchemy.engine import Connection, Engine
 
 from skinexa.integrations.catalogo.normalizador_colecoes_csgo_api import (
-    extrair_skin_ids_colecao_csgo_api,
-    normalizar_colecao_csgo_api,
+    normalizar_colecao_com_skin_ids_csgo_api,
 )
 
 from skinexa.services.catalogo.associacoes_itens_colecoes import (
@@ -14,7 +13,7 @@ from skinexa.services.catalogo.associacoes_itens_colecoes import (
 )
 
 from skinexa.services.catalogo.validacao_colecoes import (
-    validar_colecoes_csgo_api,
+    preparar_colecoes_csgo_api,
 )
 
 def importar_colecao_csgo_api(
@@ -35,13 +34,7 @@ def importar_colecao_csgo_api(
     A conexão e a transação são controladas pelo chamador.
     """
 
-    colecao = normalizar_colecao_csgo_api(
-        registro
-    )
-
-    skin_ids = extrair_skin_ids_colecao_csgo_api(
-        registro
-    )
+    colecao, skin_ids = normalizar_colecao_com_skin_ids_csgo_api(registro)
 
     return associar_itens_colecao_catalogo(
         conexao,
@@ -62,14 +55,14 @@ def importar_lote_colecoes_csgo_api(
         - A associação exclusiva de cada skin_id
           a uma coleção dentro do lote.
 
-    Retorna um resumo dos registros processados.
+    Processa as coleções em ordem de (fonte, id_externo) normalizados
+    e retorna um resumo dos registros processados.
 
     A conexão e a transação são controladas pelo chamador.
     """
 
-    validar_colecoes_csgo_api(
-        registros
-    )
+    colecoes = preparar_colecoes_csgo_api(registros)
+    colecoes.sort(key=lambda entrada: (entrada[0].fonte, entrada[0].id_externo))
 
     resumo = {
         "colecoes_processadas": 0,
@@ -77,14 +70,15 @@ def importar_lote_colecoes_csgo_api(
         "skin_ids_sem_correspondencia": 0,
     }
 
-    for registro in registros:
+    for colecao, skin_ids in colecoes:
         (
             colecao_id,
             total_relacionamentos,
             total_sem_correspondencia,
-        ) = importar_colecao_csgo_api(
+        ) = associar_itens_colecao_catalogo(
             conexao,
-            registro,
+            colecao,
+            skin_ids,
         )
 
         if (
