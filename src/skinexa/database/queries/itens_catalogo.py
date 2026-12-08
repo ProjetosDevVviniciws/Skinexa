@@ -1097,6 +1097,29 @@ def bloquear_itens_catalogo_por_skin_ids(
     do processamento.
     """
 
+    mapa_itens = resolver_itens_catalogo_por_skin_ids_com_bloqueio(
+        conexao,
+        skin_ids,
+        app_id=app_id,
+    )
+
+    return sorted({
+        item_id
+        for ids in mapa_itens.values()
+        for item_id in ids
+    })
+
+def resolver_itens_catalogo_por_skin_ids_com_bloqueio(
+    conexao: Connection,
+    skin_ids: set[str],
+    *,
+    app_id: int = 730,
+) -> dict[str, list[int]]:
+    """Retorna os IDs comerciais bloqueados, agrupados por skin_id.
+
+    O chamador controla a transação que mantém os bloqueios.
+    """
+
     if (
         not isinstance(app_id, int)
         or isinstance(app_id, bool)
@@ -1134,12 +1157,13 @@ def bloquear_itens_catalogo_por_skin_ids(
         ids_normalizados.add(identificador)
 
     if not ids_normalizados:
-        return []
+        return {}
 
     consulta = text(
         """
         SELECT
-            i.id
+            i.id,
+            i.skin_id_origem AS skin_id
 
         FROM itens_catalogo AS i
 
@@ -1168,10 +1192,21 @@ def bloquear_itens_catalogo_por_skin_ids(
         },
     )
 
-    ids_bloqueados: set[int] = set()
+    mapa: dict[str, set[int]] = {}
 
-    for registro in resultado:
-        item_id = registro[0]
+    for registro in resultado.mappings():
+        try:
+            skin_id = registro["skin_id"]
+            item_id = registro["id"]
+        except (KeyError, TypeError) as erro:
+            raise RuntimeError(
+                "A consulta de bloqueio retornou um registro inválido."
+            ) from erro
+
+        if not isinstance(skin_id, str) or skin_id not in ids_normalizados:
+            raise RuntimeError(
+                "A consulta de bloqueio retornou um skin_id não solicitado."
+            )
 
         if (
             not isinstance(item_id, int)
@@ -1183,6 +1218,9 @@ def bloquear_itens_catalogo_por_skin_ids(
                 "um ID comercial inválido."
             )
 
-        ids_bloqueados.add(item_id)
+        mapa.setdefault(skin_id, set()).add(item_id)
 
-    return sorted(ids_bloqueados)
+    return {
+        skin_id: sorted(ids)
+        for skin_id, ids in sorted(mapa.items())
+    }
