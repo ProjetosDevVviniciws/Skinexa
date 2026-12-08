@@ -3,8 +3,7 @@
 from sqlalchemy.engine import Connection
 
 from skinexa.database.queries.itens_catalogo import (
-    bloquear_itens_catalogo_por_skin_ids,
-    obter_itens_catalogo_ids_por_skin_ids,
+    resolver_itens_catalogo_por_skin_ids_com_bloqueio,
 )
 
 from skinexa.database.queries.itens_colecoes_catalogo import (
@@ -68,35 +67,10 @@ def associar_itens_colecao_catalogo(
 
         ids_normalizados.add(identificador)
 
-    bloquear_itens_catalogo_por_skin_ids(
+    ids_comerciais = resolver_itens_catalogo_por_skin_ids_com_bloqueio(
         conexao,
         ids_normalizados,
     )
-    
-    mapa_itens = obter_itens_catalogo_ids_por_skin_ids(
-        conexao,
-        ids_normalizados,
-    )
-
-    ids_comerciais: dict[str, list[int]] = {}
-
-    for skin_id, ids in mapa_itens.items():
-        if skin_id not in ids_normalizados:
-            raise RuntimeError(
-                "A consulta retornou um skin_id não solicitado."
-            )
-
-        if any(
-            not isinstance(item_id, int)
-            or isinstance(item_id, bool)
-            or item_id <= 0
-            for item_id in ids
-        ):
-            raise RuntimeError(
-                f"IDs comerciais inválidos para {skin_id}."
-            )
-
-        ids_comerciais[skin_id] = sorted(set(ids))
 
     total_sem_correspondencia = sum(
         1
