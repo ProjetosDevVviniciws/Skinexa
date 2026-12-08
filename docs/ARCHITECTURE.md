@@ -138,8 +138,10 @@ O Steam OpenID autentica o usuário e fornece o SteamID. A obtenção do perfil 
 Services de importação podem receber uma Connection
 pertencente a uma transação externa.
 
-O wrapper transacional deve manter uma única Connection
-durante o processamento do lote.
+O wrapper de importação de coleções mantém uma única `Connection`
+durante o processamento de cada lote. Os testes com SQLite verificam
+essa fronteira com persistência simulada. O alcance dos locks e os
+efeitos da concorrência no InnoDB estão tratados em [DATABASE.md](DATABASE.md).
 
 As queries desse fluxo deixam o `commit` e o `rollback` a cargo do chamador.
 
