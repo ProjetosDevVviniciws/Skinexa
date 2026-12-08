@@ -10,6 +10,7 @@ from skinexa.dto.catalogo.colecoes import (
 
 from skinexa.integrations.catalogo.normalizador_colecoes_csgo_api import (
     ErroNormalizacaoColecaoCSGOAPI,
+    normalizar_colecao_csgo_api,
 )
 
 from skinexa.services.catalogo.importacao_colecoes import (
@@ -19,6 +20,7 @@ from skinexa.services.catalogo.importacao_colecoes import (
 )
 
 MODULO = "skinexa.services.catalogo.importacao_colecoes"
+MODULO_NORMALIZADOR = "skinexa.integrations.catalogo.normalizador_colecoes_csgo_api"
 
 def criar_registro_colecao(
     *,
@@ -301,17 +303,13 @@ def test_importar_colecao_respeita_ordem_operacoes():
 
     with (
         patch(
-            f"{MODULO}.normalizar_colecao_csgo_api"
+            f"{MODULO}.normalizar_colecao_com_skin_ids_csgo_api"
         ) as mock_normalizar,
-        patch(
-            f"{MODULO}.extrair_skin_ids_colecao_csgo_api"
-        ) as mock_extrair,
         patch(
             f"{MODULO}.associar_itens_colecao_catalogo"
         ) as mock_associar,
     ):
-        mock_normalizar.return_value = colecao
-        mock_extrair.return_value = {"skin-ak47"}
+        mock_normalizar.return_value = (colecao, {"skin-ak47"})
         mock_associar.return_value = (10, 1, 0)
 
         ordem = Mock()
@@ -319,10 +317,6 @@ def test_importar_colecao_respeita_ordem_operacoes():
         ordem.attach_mock(
             mock_normalizar,
             "normalizar",
-        )
-        ordem.attach_mock(
-            mock_extrair,
-            "extrair",
         )
         ordem.attach_mock(
             mock_associar,
@@ -338,7 +332,6 @@ def test_importar_colecao_respeita_ordem_operacoes():
 
         assert ordem.mock_calls == [
             call.normalizar(registro),
-            call.extrair(registro),
             call.associar(
                 conexao,
                 colecao,
@@ -403,6 +396,66 @@ def test_importar_colecao_nao_gerencia_transacao(
     conexao.commit.assert_not_called()
     conexao.rollback.assert_not_called()
     
+@pytest.mark.parametrize(
+    "ordem_recebida",
+    [
+        (0, 1), (1, 0)
+    ]
+)
+
+def test_importar_lote_ordena_por_identidade_normalizada(ordem_recebida):
+    """Processa o mesmo lote em ordem canônica, sem modificar a entrada."""
+
+    conexao = Mock()
+    colecoes = [
+        {
+            "id": "  collection-z ",
+            "name": " Collection Z ",
+            "contains": [{"id": "skin-awp"}],
+        },
+        {
+            "id": "collection-a",
+            "name": "Collection A",
+            "contains": [{"id": " skin-ak47 "}, {"id": "skin-ak47"}],
+        },
+    ]
+    registros = [colecoes[indice] for indice in ordem_recebida]
+    original = deepcopy(registros)
+
+    with (
+        patch(
+            f"{MODULO_NORMALIZADOR}.normalizar_colecao_csgo_api",
+            wraps=normalizar_colecao_csgo_api,
+        ) as mock_normalizar,
+        patch(
+            f"{MODULO}.associar_itens_colecao_catalogo",
+            side_effect=[(10, 2, 0), (20, 0, 1)],
+        ) as mock_associar,
+    ):
+        resumo = importar_lote_colecoes_csgo_api(conexao, registros)
+
+    assert mock_normalizar.call_args_list == [call(registro) for registro in registros]
+    assert mock_associar.call_args_list == [
+        call(
+            conexao,
+            ColecaoCatalogoDTO("csgo_api", "collection-a", "Collection A"),
+            {"skin-ak47"},
+        ),
+        call(
+            conexao,
+            ColecaoCatalogoDTO("csgo_api", "collection-z", "Collection Z"),
+            {"skin-awp"},
+        ),
+    ]
+    
+    assert list(resumo.items()) == [
+        ("colecoes_processadas", 2),
+        ("relacionamentos_processados", 2),
+        ("skin_ids_sem_correspondencia", 1),
+    ]
+    
+    assert registros == original
+
 def test_importar_lote_rejeita_skin_em_colecoes_diferentes():
     """Impede que uma skin pertença a duas coleções no lote."""
 
@@ -426,8 +479,8 @@ def test_importar_lote_rejeita_skin_em_colecoes_diferentes():
     ]
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
         with pytest.raises(
             ValueError,
             match="Conflito de coleção para a skin",
@@ -437,7 +490,7 @@ def test_importar_lote_rejeita_skin_em_colecoes_diferentes():
                 registros,
             )
 
-        mock_importar.assert_not_called()
+        mock_associar.assert_not_called()
         
 def test_importar_lote_aceita_skins_em_colecoes_distintas():
     """Permite coleções diferentes com skins diferentes."""
@@ -462,9 +515,9 @@ def test_importar_lote_aceita_skins_em_colecoes_distintas():
     ]
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
-        mock_importar.side_effect = [
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
+        mock_associar.side_effect = [
             (10, 3, 0),
             (20, 2, 0),
         ]
@@ -480,7 +533,7 @@ def test_importar_lote_aceita_skins_em_colecoes_distintas():
         "skin_ids_sem_correspondencia": 0,
     }
 
-    assert mock_importar.call_count == 2
+    assert mock_associar.call_count == 2
     
 def test_importar_lote_colecoes_vazio():
     """Aceita um lote vazio sem iniciar persistências."""
@@ -488,8 +541,8 @@ def test_importar_lote_colecoes_vazio():
     conexao = Mock()
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
         resultado = importar_lote_colecoes_csgo_api(
             conexao,
             [],
@@ -501,7 +554,7 @@ def test_importar_lote_colecoes_vazio():
         "skin_ids_sem_correspondencia": 0,
     }
 
-    mock_importar.assert_not_called()
+    mock_associar.assert_not_called()
 
 @pytest.mark.parametrize(
     "registros",
@@ -520,8 +573,8 @@ def test_importar_lote_rejeita_estrutura_invalida(
     conexao = Mock()
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
         with pytest.raises(
             ValueError,
             match="O lote de coleções deve ser uma lista",
@@ -531,31 +584,31 @@ def test_importar_lote_rejeita_estrutura_invalida(
                 registros,
             )
 
-    mock_importar.assert_not_called()
+    mock_associar.assert_not_called()
 
 def test_importar_lote_rejeita_colecao_duplicada():
-    """Não permite duas coleções com a mesma identidade."""
+    """Rejeita identidades iguais após normalizar espaços."""
 
     conexao = Mock()
 
     registros = [
         criar_registro_colecao(),
-        criar_registro_colecao(),
+        {**criar_registro_colecao(), "id": "  collection-test  "},
     ]
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
         with pytest.raises(
             ValueError,
-            match="Coleção duplicada no lote",
+            match="Coleção duplicada no lote: csgo_api:collection-test .*posição 1",
         ):
             importar_lote_colecoes_csgo_api(
                 conexao,
                 registros,
             )
 
-    mock_importar.assert_not_called()
+    mock_associar.assert_not_called()
 
 def test_importar_lote_valida_todos_antes_de_persistir():
     """Rejeita um registro inválido no final do lote."""
@@ -576,8 +629,8 @@ def test_importar_lote_valida_todos_antes_de_persistir():
     ]
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
         with pytest.raises(
             ErroNormalizacaoColecaoCSGOAPI,
         ):
@@ -586,7 +639,7 @@ def test_importar_lote_valida_todos_antes_de_persistir():
                 registros,
             )
 
-    mock_importar.assert_not_called()
+    mock_associar.assert_not_called()
 
 def test_importar_lote_consolida_resultados():
     """Soma os resultados de todas as coleções."""
@@ -612,9 +665,9 @@ def test_importar_lote_consolida_resultados():
     ]
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
-        mock_importar.side_effect = [
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
+        mock_associar.side_effect = [
             (10, 3, 0),
             (20, 2, 1),
             (30, 4, 0),
@@ -631,7 +684,7 @@ def test_importar_lote_consolida_resultados():
         "skin_ids_sem_correspondencia": 1,
     }
 
-    assert mock_importar.call_count == 3
+    assert mock_associar.call_count == 3
 
 @pytest.mark.parametrize(
     "colecao_id",
@@ -652,9 +705,9 @@ def test_importar_lote_rejeita_colecao_id_invalido(
     registros = [criar_registro_colecao()]
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
-        mock_importar.return_value = (
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
+        mock_associar.return_value = (
             colecao_id,
             3,
             0,
@@ -691,9 +744,9 @@ def test_importar_lote_rejeita_quantidade_invalida(
     retorno[posicao] = valor
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
-        mock_importar.return_value = tuple(retorno)
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
+        mock_associar.return_value = tuple(retorno)
 
         with pytest.raises(
             RuntimeError,
@@ -705,43 +758,46 @@ def test_importar_lote_rejeita_quantidade_invalida(
             )
 
 def test_importar_lote_propaga_falha_persistencia():
-    """Propaga erros ocorridos durante a importação."""
+    """Propaga a falha da primeira coleção e interrompe o lote."""
 
     conexao = Mock()
-    registros = [criar_registro_colecao()]
+    registros = [
+        {**criar_registro_colecao(conteudos=[]), "id": "collection-z"},
+        {**criar_registro_colecao(), "id": "collection-a"},
+    ]
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
-        mock_importar.side_effect = RuntimeError(
-            "Falha ao persistir coleção."
-        )
+        f"{MODULO}.associar_itens_colecao_catalogo",
+        side_effect=RuntimeError("Falha ao persistir coleção."),
+    ) as mock_associar:
+        with pytest.raises(RuntimeError, match="Falha ao persistir coleção"):
+            importar_lote_colecoes_csgo_api(conexao, registros)
 
-        with pytest.raises(
-            RuntimeError,
-            match="Falha ao persistir coleção",
-        ):
-            importar_lote_colecoes_csgo_api(
-                conexao,
-                registros,
-            )
+    mock_associar.assert_called_once()
+    assert mock_associar.call_args.args[1].id_externo == "collection-a"
 
 def test_importar_lote_nao_gerencia_transacao():
-    """Deixa o controle transacional para o chamador."""
+    """Processa uma coleção sem assumir o controle transacional."""
 
     conexao = Mock()
     registros = [criar_registro_colecao()]
 
     with patch(
-        f"{MODULO}.importar_colecao_csgo_api"
-    ) as mock_importar:
-        mock_importar.return_value = (10, 3, 0)
+        f"{MODULO}.associar_itens_colecao_catalogo"
+    ) as mock_associar:
+        mock_associar.return_value = (10, 3, 0)
 
-        importar_lote_colecoes_csgo_api(
+        resumo = importar_lote_colecoes_csgo_api(
             conexao,
             registros,
         )
 
+    assert resumo == {
+        "colecoes_processadas": 1,
+        "relacionamentos_processados": 3,
+        "skin_ids_sem_correspondencia": 0,
+    }
+    mock_associar.assert_called_once()
     conexao.begin.assert_not_called()
     conexao.commit.assert_not_called()
     conexao.rollback.assert_not_called()
