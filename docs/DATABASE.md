@@ -65,9 +65,8 @@ MySQL Workbench e verificado no banco de desenvolvimento. Ele contém
 Finalidade:
 
 - Resolver variantes comerciais por skin_id.
-- Reduzir o custo de consultas.
-- Auxiliar consultas com SELECT ... FOR UPDATE.
-- Evitar varreduras amplas causadas pelos filtros JSON.
+- Permitir buscas indexadas por origem e `skin_id`, inclusive nas consultas com `SELECT ... FOR UPDATE`.
+- Substituir a extração direta do JSON nos filtros dessas consultas.
 
 Diagnóstico anterior:
 
@@ -112,8 +111,9 @@ A chave primária composta impede duplicações do mesmo
 relacionamento item–coleção, mas não garante exclusividade
 de coleção por `skin_id`.
 
-Essa exclusividade é atualmente tratada pelos services,
-com validação de conflitos e bloqueios transacionais.
+Os serviços verificam conflitos e usam leituras bloqueantes no fluxo
+de associação. A exclusividade sob concorrência entre múltiplos
+escritores permanece sem validação empírica.
 
 ### Isolamento transacional
 
@@ -122,8 +122,8 @@ Na última inspeção do MySQL:
 - Isolamento global: `REPEATABLE READ`.
 - Isolamento da sessão MySQL Workbench: `REPEATABLE READ`.
 
-O isolamento efetivo das conexões SQLAlchemy ainda precisa
-ser confirmado nos testes de integração.
+O isolamento efetivo das conexões SQLAlchemy permanece sem verificação.
+A observação no Workbench é específica daquela sessão.
 
 ## Outros agrupamentos
 
@@ -158,15 +158,16 @@ pela consulta bloqueante, evitando uma segunda leitura sem bloqueio.
 
 - Uma transação por lote de importação.
 - A mesma `Connection` atende ao bloqueio, à leitura e à persistência de coleções.
-- O wrapper confirma o lote ao concluir com sucesso e reverte o lote quando uma exceção interrompe o processamento.
+- O wrapper usa `engine.begin()` para confirmar o lote ao sair com sucesso ou revertê-lo se uma exceção escapar do processamento. A reconciliação de `COMMIT` incerto segue pendente.
 - As queries da importação recebem a conexão do chamador e deixam a transação sob seu controle.
 
 ## Concorrência
 
-A utilização de SELECT ... FOR UPDATE não substitui
-a necessidade de testes reais no InnoDB.
-
-Ainda devem ser verificados:
+As consultas usam `SELECT ... FOR UPDATE`. A ordem canônica reduz
+o risco de percorrer coleções em ordens opostas, mas o alcance e a
+ordem dos bloqueios dependem também do plano do MySQL. As validações
+abaixo podem ser reavaliadas na estabilização, antes de habilitar
+múltiplos escritores. A etapa atual segue [TESTING.md](TESTING.md):
 
 - Ordem efetiva de aquisição de bloqueios.
 - Planos de execução das queries.
