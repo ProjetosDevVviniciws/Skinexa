@@ -86,13 +86,15 @@ def extrair_skin_ids_colecao_csgo_api(
     o registro original.
     """
 
-    if not isinstance(registro, dict):
-        raise ErroNormalizacaoColecaoCSGOAPI(
-            "Registro de coleção inválido."
-        )
+    _, skin_ids = normalizar_colecao_com_skin_ids_csgo_api(registro)
+    return skin_ids
 
-    normalizar_colecao_csgo_api(registro)
+def normalizar_colecao_com_skin_ids_csgo_api(
+    registro: dict[str, Any],
+) -> tuple[ColecaoCatalogoDTO, set[str]]:
+    """Normaliza a coleção e extrai seus skin_ids na mesma passagem."""
 
+    colecao = normalizar_colecao_csgo_api(registro)
     conteudos = registro.get("contains")
 
     if not isinstance(conteudos, list):
@@ -127,4 +129,4 @@ def extrair_skin_ids_colecao_csgo_api(
 
         skin_ids.add(skin_id)
 
-    return skin_ids
+    return colecao, skin_ids
