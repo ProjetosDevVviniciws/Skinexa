@@ -2,9 +2,9 @@
 
 from typing import Any
 
+from skinexa.dto.catalogo.colecoes import ColecaoCatalogoDTO
 from skinexa.integrations.catalogo.normalizador_colecoes_csgo_api import (
-    extrair_skin_ids_colecao_csgo_api,
-    normalizar_colecao_csgo_api,
+    normalizar_colecao_com_skin_ids_csgo_api,
 )
 
 def validar_colecoes_csgo_api(
@@ -27,6 +27,13 @@ def validar_colecoes_csgo_api(
     antes de dividi-lo em lotes de importação.
     """
 
+    preparar_colecoes_csgo_api(registros)
+
+def preparar_colecoes_csgo_api(
+    registros: list[dict[str, Any]],
+) -> list[tuple[ColecaoCatalogoDTO, set[str]]]:
+    """Valida o conjunto e retorna coleções e skins normalizadas."""
+
     if not isinstance(registros, list):
         raise ValueError(
             "O lote de coleções deve ser uma lista."
@@ -38,14 +45,10 @@ def validar_colecoes_csgo_api(
         str, tuple[str, str]
     ] = {}
 
-    for indice, registro in enumerate(registros):
-        colecao = normalizar_colecao_csgo_api(
-            registro
-        )
+    colecoes = []
 
-        skin_ids = extrair_skin_ids_colecao_csgo_api(
-            registro
-        )
+    for indice, registro in enumerate(registros):
+        colecao, skin_ids = normalizar_colecao_com_skin_ids_csgo_api(registro)
 
         identidade = (
             colecao.fonte,
@@ -78,3 +81,7 @@ def validar_colecoes_csgo_api(
                 )
 
             colecao_por_skin_id[skin_id] = identidade
+
+        colecoes.append((colecao, skin_ids))
+
+    return colecoes
