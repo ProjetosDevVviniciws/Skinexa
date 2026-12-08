@@ -97,8 +97,8 @@ A reprodução integral do esquema antes do deploy segue pendente.
 
 ### Problema
 
-A consulta com extração direta de JSON examinava
-aproximadamente 20111 entradas estimadas.
+No `EXPLAIN` de referência, a consulta com extração direta de JSON
+apresentava estimativa de 20.111 entradas.
 
 ### Decisão
 
@@ -138,10 +138,10 @@ com todas as operações do lote.
 
 ### Consequências
 
-- Cada lote confirma ou reverte suas alterações.
+- O wrapper confirma o lote ao sair com sucesso e inicia rollback se uma exceção interromper o processamento.
 - Lotes anteriores não são revertidos por falhas posteriores.
 - O script operacional coordenará os retries.
-- Idempotência deve ser validada antes de retries automáticos.
+- A política de novas tentativas precisa considerar a idempotência lógica e reconciliar o estado antes de repetir um lote cujo `COMMIT` teve resultado incerto.
 
 ---
 
@@ -159,6 +159,37 @@ manual, conforme a [política do banco](DATABASE.md).
 
 Alterações de esquema dependem de revisão,
 execução manual e validação posterior.
+
+---
+
+## ADR-008 — Estratégia incremental de testes e validação do banco de dados
+
+Status: Aceita
+
+### Contexto
+
+O Skinexa usa MySQL/InnoDB, Pytest e transações por lote na importação
+de coleções.
+
+### Decisão
+
+A etapa 6.3.3 prioriza o fluxo operacional e a validação com Pytest,
+mocks, SQLite temporário quando aplicável e revisão estática de SQL,
+transações, índices e constraints. A infraestrutura dedicada para
+integração e concorrência no MySQL fica fora do planejamento imediato.
+
+### Justificativa
+
+A implementação incremental concentra a validação atual nos contratos,
+nas regras de negócio e nas fronteiras transacionais cobertas pela
+suíte. As verificações que dependem do InnoDB ficam registradas em
+[TESTING.md](TESTING.md).
+
+### Consequências
+
+Bloqueios, deadlocks, isolamento efetivo e comportamento concorrente
+do InnoDB permanecem sem validação empírica específica. Reavaliar esta
+decisão na estabilização, antes de habilitar múltiplos escritores.
 
 ---
 
