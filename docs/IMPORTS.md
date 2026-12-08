@@ -72,7 +72,9 @@ O serviço usa os IDs das variantes retornados por
 `SELECT ... FOR UPDATE`. O mapa bloqueado vai diretamente para a
 associação. A consulta dos vínculos existentes mantém o `JOIN ... FOR UPDATE`
 e o serviço rejeita coleções conflitantes antes de gravar os vínculos.
-No wrapper transacional, a exceção interrompe e reverte o lote.
+Quando uma exceção sai do processamento, o wrapper transacional
+aciona o rollback. O resultado de um `COMMIT` com resposta perdida
+pode exigir reconciliação em uma nova conexão.
 
 ## Lotes
 
@@ -114,21 +116,18 @@ reconciliação do estado após um `COMMIT` de resultado incerto.
 
 ## Idempotência
 
-Importar o mesmo lote novamente não deve produzir
-duplicações ou associações inconsistentes.
+A chave única de coleções e a chave primária do vínculo sustentam
+a repetição da mesma entrada no fluxo existente. O upsert recupera o
+ID da coleção e pode atualizar seus metadados. Ao reencontrar o mesmo
+par item–coleção, a query preserva a fonte do vínculo.
 
-Cuidados especiais:
+A importação é aditiva. Vínculos ausentes da entrada atual permanecem
+no banco, e a mudança para uma coleção incompatível é tratada como
+conflito. Os testes com mocks verificam o tratamento de um vínculo
+existente e o SQL emitido. A repetição em MySQL após falhas próximas
+ao `COMMIT` permanece sem validação empírica.
 
-- Constraints UNIQUE.
-- Upserts.
-- Relações existentes.
-- Conflitos de exclusividade.
-- Quedas de conexão próximas ao COMMIT.
-- Possibilidade de transação confirmada com resposta perdida.
-
-Não considerar o retry seguro antes dos testes reais.
-
-## Execução segura
+## Controles de execução
 
 Os scripts que gravam no MySQL devem exigir confirmação
 explícita do usuário.
@@ -137,6 +136,12 @@ A execução padrão deve permitir validação e prévia
 sem persistir dados.
 
 Não disparar importações reais automaticamente.
+
+Planejar a primeira execução em sequência, com um único escritor do
+fluxo relacional, sem sobreposição com rotinas que alterem itens,
+coleções ou vínculos. A ordem do script não coordena sessões externas.
+Essa restrição operacional deve ser revista antes de habilitar
+múltiplos escritores.
 
 ## Relatórios
 
@@ -155,6 +160,5 @@ os lotes confirmados, os erros e o estado final da importação.
 - [ ] Lotes de 100.
 - [ ] Até três tentativas de recuperação.
 - [ ] Relatório final.
-- [ ] Testes reais de idempotência.
-- [ ] Testes reais de concorrência.
+- [ ] Testes do script com mocks para sucesso, falhas e repetição lógica de lotes.
 - [ ] Orquestração de contêineres e conteúdos.
