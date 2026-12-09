@@ -1,69 +1,20 @@
 """Orquestração da importação relacional de coleções da CSGO-API."""
 
-from typing import Any
+from collections.abc import Sequence
 
 from sqlalchemy.engine import Connection, Engine
-
-from skinexa.integrations.catalogo.normalizador_colecoes_csgo_api import (
-    normalizar_colecao_com_skin_ids_csgo_api,
-)
 
 from skinexa.services.catalogo.associacoes_itens_colecoes import (
     associar_itens_colecao_catalogo,
 )
 
-from skinexa.services.catalogo.validacao_colecoes import (
-    preparar_colecoes_csgo_api,
-)
+from skinexa.services.catalogo.validacao_colecoes import ColecaoPreparada
 
-def importar_colecao_csgo_api(
+def _persistir_lote_colecoes_preparadas(
     conexao: Connection,
-    registro: dict[str, Any],
-) -> tuple[int, int, int]:
-    """
-    Processa uma coleção e seus relacionamentos comerciais.
-
-    Normaliza a coleção e extrai seus skin_ids antes
-    de iniciar as operações de persistência.
-
-    Retorna:
-        - ID interno da coleção;
-        - quantidade de relacionamentos processados;
-        - quantidade de skin_ids sem correspondência.
-
-    A conexão e a transação são controladas pelo chamador.
-    """
-
-    colecao, skin_ids = normalizar_colecao_com_skin_ids_csgo_api(registro)
-
-    return associar_itens_colecao_catalogo(
-        conexao,
-        colecao,
-        skin_ids,
-    )
-    
-def importar_lote_colecoes_csgo_api(
-    conexao: Connection,
-    registros: list[dict[str, Any]],
+    colecoes: Sequence[ColecaoPreparada],
 ) -> dict[str, int]:
-    """
-    Processa um lote de coleções da CSGO-API.
-
-    Antes da persistência, valida:
-        - A estrutura de todos os registros;
-        - A identidade única de cada coleção;
-        - A associação exclusiva de cada skin_id
-          a uma coleção dentro do lote.
-
-    Processa as coleções em ordem de (fonte, id_externo) normalizados
-    e retorna um resumo dos registros processados.
-
-    A conexão e a transação são controladas pelo chamador.
-    """
-
-    colecoes = preparar_colecoes_csgo_api(registros)
-    colecoes.sort(key=lambda entrada: (entrada[0].fonte, entrada[0].id_externo))
-
+    """Persiste as coleções já preparadas na ordem recebida."""
     resumo = {
         "colecoes_processadas": 0,
         "relacionamentos_processados": 0,
@@ -117,28 +68,14 @@ def importar_lote_colecoes_csgo_api(
 
     return resumo
 
-def importar_lote_colecoes_csgo_api_transacional(
+def importar_lote_colecoes_preparadas_csgo_api_transacional(
     engine: Engine,
-    registros: list[dict[str, Any]],
+    colecoes: Sequence[ColecaoPreparada],
 ) -> dict[str, int]:
+    """Grava em uma transação um lote já validado e ordenado globalmente.
+
+    A camada operacional deve preparar o conjunto completo antes de
+    dividi-lo. O resumo só é devolvido após o commit do lote.
     """
-    Executa a importação de um lote em uma única transação.
-
-    Todas as consultas, bloqueios e persistências
-    utilizam a mesma conexão transacional.
-
-    Em caso de exceção, o contexto transacional
-    realiza rollback automaticamente.
-
-    O commit ocorre somente quando todo o lote
-    termina sem exceções.
-
-    Não realiza requisições HTTP nem controla
-    a divisão dos registros em lotes menores.
-    """
-
     with engine.begin() as conexao:
-        return importar_lote_colecoes_csgo_api(
-            conexao,
-            registros,
-        )
+        return _persistir_lote_colecoes_preparadas(conexao, colecoes)
