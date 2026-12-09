@@ -161,7 +161,7 @@ A infraestrutura existe. A experiência completa de séries temporais e gráfico
 
 Corresponde a **[x] Testes automatizados da base atual** no README.
 
-### 5.1 Cobertura atual
+### 5.1 Áreas com testes automatizados
 
 - [x] Auth
 - [x] Core/errors
@@ -245,16 +245,16 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 
 #### 6.3.3 Enriquecimento e relacionamentos — em andamento
 
-**Objetivo:** relacionar os itens comerciais do catálogo a coleções e outros agrupamentos da CSGO-API, preservando integridade, idempotência, eficiência e segurança transacional.
+**Objetivo:** relacionar itens comerciais a coleções e outros agrupamentos da CSGO-API, aplicando as regras de associação e os limites transacionais definidos para a importação.
 
 **Resumo do roadmap original:**
 
 - [x] Enriquecimento inicial das coleções
 - [x] Diagnóstico das fontes e categorias
 - [x] Modelagem relacional
-- [ ] Integração e normalização — **parcialmente implementada**; resta a orquestração completa dos agrupamentos e sua validação real
+- [ ] Integração e normalização — **parcialmente implementadas**. Restam a orquestração dos agrupamentos e a validação do fluxo operacional
 - [ ] Enriquecimento de outros agrupamentos
-- [ ] Testes e validação — **testes unitários implementados; integração real pendente**
+- [ ] Testes e validação — **testes unitários e do wrapper disponíveis**. Os testes do fluxo operacional ainda estão pendentes
 
 ##### 6.3.3.1 Diagnóstico e modelagem relacional
 
@@ -281,7 +281,7 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 ##### 6.3.3.3 Resolução e associação de itens comerciais
 
 - [x] Implementar `obter_itens_catalogo_ids_por_skin_ids()`
-- [x] Resolver todas as variantes comerciais correspondentes a um `skin_id`
+- [x] Resolver as variantes comerciais cadastradas para um `skin_id`
 - [x] Implementar persistência dos relacionamentos item ↔ coleção
 - [x] Implementar `obter_colecoes_catalogo_por_skin_ids()` para consultar vínculos existentes
 - [x] Identificar conflitos entre coleção pretendida e associações existentes
@@ -289,7 +289,7 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [x] Implementar `bloquear_itens_catalogo_por_skin_ids()` com `SELECT ... FOR UPDATE`
 - [x] Integrar a sequência resolução com bloqueio → leitura dos vínculos → validação → persistência, reutilizando o mapa bloqueado da Tarefa 003
 - [x] Testar o comportamento e a ordem das chamadas com mocks
-- [ ] Comprovar a exclusividade dos vínculos sob concorrência real no InnoDB
+- [ ] Reavaliar a exclusividade sob concorrência real na estabilização, conforme a etapa 6.3.3.6
 
 ##### 6.3.3.4 Importação e fronteiras transacionais
 
@@ -299,8 +299,7 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [x] Implementar `importar_lote_colecoes_csgo_api_transacional()` com `engine.begin()`
 - [x] Manter o controle de transações fora das queries
 - [x] Criar testes do wrapper transacional com SQLite temporário: commit, rollback e independência entre lotes
-- [ ] Validar commit e rollback com transações reais do MySQL
-- [ ] Validar idempotência real, inclusive repetição após falhas próximas ao commit
+- [ ] Reavaliar commit, rollback e reexecução após falhas no MySQL durante a estabilização
 
 ##### 6.3.3.5 Indexação e otimização das consultas por `skin_id`
 
@@ -317,11 +316,16 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [x] Atualizar `obter_colecoes_catalogo_por_skin_ids()` para utilizar as colunas geradas
 - [x] Ajustar testes unitários das queries atualizadas
 - [x] Documentar as colunas geradas e o índice criados manualmente no MySQL Workbench, conforme [DATABASE.md](DATABASE.md)
-- [ ] Confirmar o plano de execução dos `JOINs` após popular as tabelas relacionais em ambiente isolado
+- [ ] Reavaliar na estabilização o plano dos `JOINs` com dados representativos
 
 **Evidências registradas:** no diagnóstico mais recente, `itens_catalogo` continha **45.388** registros, dos quais **20.775** tinham `skin_id`; `colecoes_catalogo` e `itens_colecoes_catalogo` continham **0** registros. O `EXPLAIN` do `JOIN` iniciou pela tabela de relacionamentos vazia; não é evidência suficiente do desempenho futuro com dados populados.
 
 ##### 6.3.3.6 Concorrência e integridade real no MySQL
+
+A revisão estática foi concluída na Tarefa 005. A infraestrutura
+dedicada e a validação empírica foram adiadas. Os itens abaixo ficam
+para reavaliação na estabilização, especialmente antes de habilitar
+múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md).
 
 - [ ] Validar planos de execução e alcance efetivo dos bloqueios no InnoDB. A revisão estática da Tarefa 005 manteve o `JOIN ... FOR UPDATE`.
 - [ ] Avaliar índices e ordem efetiva de aquisição dos bloqueios
@@ -332,7 +336,7 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [ ] Testar rollback integral de um lote com falha intermediária
 - [ ] Testar reexecução idempotente de lotes confirmados
 - [ ] Validar recuperação de conexão sem duplicações nem conflitos
-- [ ] Preparar o ambiente e os testes de integração MySQL (Tarefa 006A) e validar em banco isolado e autorizado
+- [ ] Reavaliar a necessidade de infraestrutura dedicada para a validação futura em ambiente isolado
 
 ##### 6.3.3.7 Agrupamentos adicionais e contêineres
 
@@ -345,18 +349,18 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 
 ##### 6.3.3.8 Scripts operacionais de importação
 
-- [ ] Criar script operacional de importação das coleções
+- [ ] Criar script operacional de importação das coleções — próxima prioridade
 - [ ] Consultar a origem e validar todos os registros antes da divisão em lotes
 - [ ] Exibir prévia e relatório de validação sem persistência por padrão
 - [ ] Exigir confirmação explícita antes de gravar no MySQL
 - [ ] Dividir em lotes com tamanho padrão de **100 registros** (`int`)
-- [ ] Executar cada lote em uma transação independente
+- [ ] Executar os lotes em sequência, uma transação por lote, e planejar a primeira execução sem escritores concorrentes
 - [ ] Implementar até **3 tentativas por lote** para falhas de conexão recuperáveis
 - [ ] Utilizar `engine.dispose()` quando apropriado à recuperação do pool
 - [ ] Considerar resultados incertos de commit antes de repetir uma transação
 - [ ] Consolidar métricas de coleções, relacionamentos e `skin_ids` sem correspondência
 - [ ] Criar testes do script, incluindo prévia, confirmação, falhas e recuperação
-- [ ] Planejar scripts operacionais dos demais agrupamentos com as mesmas garantias
+- [ ] Planejar scripts operacionais dos demais agrupamentos com os mesmos controles de execução
 
 ##### 6.3.3.9 Qualidade e conclusão da etapa
 
@@ -365,10 +369,9 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [x] Criar testes da entrada transacional com SQLite temporário
 - [x] Executar a regressão completa da Tarefa 004: **807 testes aprovados**. Histórico em [STATUS.md](STATUS.md).
 - [ ] Completar testes específicos de contêineres, conteúdos e associações adicionais conforme a nova orquestração
-- [ ] Executar integração real em MySQL isolado
-- [ ] Validar a importação operacional com prévia, confirmação e lotes
-- [ ] Validar idempotência, rollback e concorrência reais
-- [ ] Encerrar a etapa 6.3.3 somente após as verificações pendentes
+- [ ] Validar o fluxo operacional de prévia, confirmação, lotes, tratamento de falhas e consolidação com testes automatizados
+- [ ] Verificar idempotência lógica e rollback do fluxo operacional com mocks e SQLite quando aplicável
+- [ ] Encerrar a etapa 6.3.3 após as verificações da etapa atual. A validação empírica do MySQL permanece registrada na etapa 6.3.3.6
 
 ### 6.4 Backend
 
