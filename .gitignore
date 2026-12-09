@@ -62,6 +62,7 @@ htmlcov/
 .DS_Store
 Thumbs.db
 desktop.ini
+/Microsoft/Windows/PowerShell/ModuleAnalysisCache
 
 # ==========================================
 # Banco de Dados Local
