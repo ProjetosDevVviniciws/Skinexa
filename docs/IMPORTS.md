@@ -12,13 +12,10 @@ CSGO-API.
 Os clients e normalizadores existentes devem ser
 reutilizados antes de criar novas integrações.
 
-## Pipeline operacional planejado para coleções
+## Pipeline operacional de coleções
 
 ```text
 Consultar API
-    |
-    v
-Selecionar registros
     |
     v
 Normalizar
@@ -57,11 +54,11 @@ Em [`validacao_colecoes.py`](../src/skinexa/services/catalogo/validacao_colecoes
 Ela verifica a estrutura, identidades duplicadas por `(fonte, id_externo)`
 e conflitos de `skin_id` entre coleções.
 
-O futuro script deve chamar esse validador sobre o conjunto completo
-antes de dividi-lo. O serviço atual valida o lote recebido antes de
-qualquer gravação. `preparar_colecoes_csgo_api()` normaliza cada registro
-uma vez no lote. A persistência reutiliza o DTO e o conjunto de `skin_ids`
-preparados, em ordem de `(fonte, id_externo)`, e a lista original é preservada.
+O [script de importação relacional](../scripts/importar_colecoes_csgo_api.py)
+chama `preparar_colecoes_csgo_api()` para o conjunto completo antes
+de dividi-lo. A persistência reutiliza os DTOs e os conjuntos de `skin_ids`
+preparados. A ordenação por `(fonte, id_externo)` determina a sequência
+entre lotes e dentro de cada lote. A lista original é preservada.
 
 ## Associação de coleções
 
@@ -78,9 +75,8 @@ pode exigir reconciliação em uma nova conexão.
 
 ## Lotes
 
-Estratégia planejada para o script de coleções:
+O script usa lotes de até 100 registros, com tamanho fixo.
 
-- Tamanho padrão: 100 registros por lote.
 - Cada lote utiliza uma transação independente.
 - Commits anteriores permanecem confirmados se
   um lote posterior falhar.
@@ -89,16 +85,15 @@ Estratégia planejada para o script de coleções:
 
 ## Wrapper transacional
 
-`importar_lote_colecoes_csgo_api_transacional()`, em
-[`importacao_colecoes.py`](../src/skinexa/services/catalogo/importacao_colecoes.py),
-já abre uma transação por chamada com `engine.begin()`. Todas as
-operações do lote usam a mesma `Connection` até o commit ou rollback.
-A consulta HTTP, a divisão em lotes e as novas tentativas pertencem
-à camada operacional.
+O script usa `importar_lote_colecoes_preparadas_csgo_api_transacional()`,
+em [importacao_colecoes.py](../src/skinexa/services/catalogo/importacao_colecoes.py).
+O wrapper usa `engine.begin()` uma vez por lote. Todas as operações
+usam a mesma `Connection`, e o resumo só retorna após o commit.
+Esse é o ponto de entrada público da persistência relacional. Os registros brutos são preparados pela camada operacional antes da chamada.
 
 ## Recuperação de conexão
 
-Requisito do futuro script de importação:
+A recuperação de conexão e a reconciliação após falhas permanecem pendentes na Tarefa 008.
 
 - Até três tentativas por lote.
 - Identificar erros de conexão recuperáveis.
@@ -129,13 +124,31 @@ ao `COMMIT` permanece sem validação empírica.
 
 ## Controles de execução
 
-Os scripts que gravam no MySQL devem exigir confirmação
-explícita do usuário.
+Na raiz do repositório, execute a prévia:
 
-A execução padrão deve permitir validação e prévia
-sem persistir dados.
+```bash
+poetry run python -m scripts.importar_colecoes_csgo_api
+```
 
-Não disparar importações reais automaticamente.
+A prévia consulta a categoria `collections` da CSGO-API e valida o
+conjunto completo sem carregar o engine de escrita nem acessar o banco.
+Ela mostra coleções validadas, `skin_ids` distintos, lotes previstos
+e o aviso de coleções sem skins, quando houver. Lista vazia termina sem
+transação ou confirmação. Os totais da prévia descrevem os dados da API.
+
+Para aplicar manualmente:
+
+```bash
+poetry run python -m scripts.importar_colecoes_csgo_api --aplicar
+```
+
+A opção exige um terminal interativo. O script mostra banco, host,
+porta e quantidade de coleções, sem imprimir usuário, senha ou URL.
+Confira o destino exibido e digite exatamente `APLICAR`. Em caso de
+destino ambíguo, resposta diferente, fim de entrada ou cancelamento,
+a gravação é interrompida antes de abrir uma transação. O destino
+aceito é uma configuração TCP identificável de `mysql+pymysql`.
+Use `--help` para consultar as opções.
 
 Planejar a primeira execução em sequência, com um único escritor do
 fluxo relacional, sem sobreposição com rotinas que alterem itens,
@@ -149,16 +162,17 @@ O serviço de lote já retorna `colecoes_processadas`,
 `relacionamentos_processados` e `skin_ids_sem_correspondencia`.
 Relacionamentos processados incluem vínculos já existentes.
 
-O relatório operacional ainda deve consolidar a quantidade de lotes,
-os lotes confirmados, os erros e o estado final da importação.
+O relatório informa lotes previstos e confirmados e soma os três
+contadores somente após o retorno bem-sucedido do wrapper. Em caso de
+erro, identifica o lote com resultado não confirmado e quantos lotes
+ficaram sem tentativa. O comando retorna código 1, sem repetir lotes
+nem descartar o pool. Quando o commit pode ter sido enviado, reconcilie
+manualmente o estado antes de tentar de novo.
 
 ## Pendências
 
-- [ ] Script completo de importação das coleções.
-- [ ] Prévia operacional.
-- [ ] Confirmação explícita.
-- [ ] Lotes de 100.
-- [ ] Até três tentativas de recuperação.
-- [ ] Relatório final.
-- [ ] Testes do script com mocks para sucesso, falhas e repetição lógica de lotes.
+- [x] Prévia, confirmação explícita, lotes de 100 e relatório consolidado.
+- [x] Testes do script com mocks para sucesso, recusa e falha transacional.
+- [ ] Política de recuperação, até três tentativas e reconciliação de `COMMIT` incerto.
+- [ ] Validação de concorrência, rollback e repetição de lotes no InnoDB.
 - [ ] Orquestração de contêineres e conteúdos.
