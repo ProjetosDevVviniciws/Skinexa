@@ -7,6 +7,8 @@ from skinexa.integrations.catalogo.normalizador_colecoes_csgo_api import (
     normalizar_colecao_com_skin_ids_csgo_api,
 )
 
+type ColecaoPreparada = tuple[ColecaoCatalogoDTO, set[str]]
+
 def validar_colecoes_csgo_api(
     registros: list[dict[str, Any]],
 ) -> None:
@@ -31,7 +33,7 @@ def validar_colecoes_csgo_api(
 
 def preparar_colecoes_csgo_api(
     registros: list[dict[str, Any]],
-) -> list[tuple[ColecaoCatalogoDTO, set[str]]]:
+) -> list[ColecaoPreparada]:
     """Valida o conjunto e retorna coleções e skins normalizadas."""
 
     if not isinstance(registros, list):
