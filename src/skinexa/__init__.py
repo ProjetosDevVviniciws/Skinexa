@@ -4,10 +4,6 @@ import mimetypes
 from flask import Flask
 from skinexa.core.config import DevelopmentConfig
 from skinexa.core.extensions import login_manager, csrf
-from skinexa.blueprints.home.routes import home_bp
-from skinexa.blueprints.auth.routes import auth_bp
-from skinexa.blueprints.dashboard.routes import dashboard_bp
-from skinexa.blueprints.mercado.routes import mercado_bp
 from skinexa.core.errors import registrar_tratadores_erros
 from skinexa.utils.raridades import obter_cor_raridade
 
@@ -52,6 +48,11 @@ def _inicializar_extensoes(app: Flask) -> None:
     
 def _registrar_blueprints(app: Flask) -> None:
     """Registra todos os Blueprints."""
+
+    from skinexa.blueprints.home.routes import home_bp
+    from skinexa.blueprints.auth.routes import auth_bp
+    from skinexa.blueprints.dashboard.routes import dashboard_bp
+    from skinexa.blueprints.mercado.routes import mercado_bp
 
     app.register_blueprint(home_bp)
     app.register_blueprint(auth_bp)
