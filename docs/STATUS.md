@@ -1,0 +1,248 @@
+# Skinexa — Estado Atual do Desenvolvimento
+
+## Versão
+
+Skinexa 1.0 — Em desenvolvimento.
+
+## Etapa atual
+
+**6.3.3 — Enriquecimento e relacionamentos do catálogo.**
+
+## Baseline de testes
+
+- Baseline vigente: **807 testes aprovados** em 1,73 s, sem falhas, na regressão da Tarefa 004.
+- Testes direcionados da Tarefa 004: **164 testes aprovados** em 0,31 s, sem falhas.
+- Regressão da Tarefa 003: **805 testes aprovados** em 3,31 s.
+- Testes direcionados da Tarefa 003: **203 testes aprovados** em 1,09 s.
+- Pytest executado no ambiente Poetry, com conexões ao MySQL bloqueadas.
+- Histórico: baseline de **820 testes aprovados** informado pelo usuário e, após a remoção de testes redundantes, regressão com **801 testes aprovados** em 1,83 s com `poetry run pytest`.
+- A suíte inclui testes de queries, services, normalizadores, DTOs, integrações e scripts.
+- Os testes com mocks e SQLite não validam o plano de execução, os bloqueios ou a concorrência no MySQL/InnoDB.
+
+## Concluído nesta etapa
+
+### Modelagem e normalização
+
+- [x] Diagnóstico das coleções e das fontes.
+- [x] Modelagem das tabelas relacionais.
+- [x] DTOs das coleções e relacionamentos.
+- [x] Normalização de coleções da CSGO-API.
+- [x] Extração de `skin_ids`.
+- [x] Validador disponível para o conjunto completo. A chamada antes da divisão em lotes será responsabilidade do script operacional.
+- [x] Testes automatizados da validação global.
+
+### Services e persistência
+
+- [x] Services de persistência e associação.
+- [x] Resolução de itens comerciais por `skin_id`.
+- [x] Consulta dos relacionamentos existentes.
+- [x] Validação de conflitos entre coleções.
+- [x] Bloqueio dos itens comerciais com `SELECT ... FOR UPDATE`.
+- [x] Resolução dos IDs comerciais usados nas associações pela própria consulta bloqueante, sem uma segunda leitura desses itens (Tarefa 003).
+- [x] Importação individual e em lote.
+- [x] Wrapper transacional com `engine.begin()`.
+- [x] Testes do wrapper para commit e rollback com SQLite em memória e persistência simulada.
+- [x] Separação entre controle transacional e queries.
+
+### Otimização das consultas
+
+- [x] Criação manual da coluna gerada virtual `fonte_origem`.
+- [x] Criação manual da coluna gerada virtual `skin_id_origem`.
+- [x] Criação manual do índice composto `idx_itens_catalogo_origem_skin`.
+- [x] Uso das colunas geradas nas consultas comerciais por `skin_id`, inclusive na resolução bloqueante.
+- [x] Uso das colunas geradas na consulta de vínculos `obter_colecoes_catalogo_por_skin_ids()`.
+- [x] Atualização dos testes das consultas.
+
+## Estado verificado do MySQL
+
+### Tabela `itens_catalogo`
+
+Último diagnóstico informado:
+
+- Total de itens comerciais: 45.388.
+- Registros com `skin_id`: 20.775.
+- Registros sem `skin_id`: 24.613.
+- Maior valor de `fonte`: 8 caracteres.
+- Maior valor de `skin_id`: 41 caracteres.
+
+### Colunas geradas
+
+Criadas manualmente no MySQL Workbench e verificadas no banco de desenvolvimento:
+
+- `fonte_origem VARCHAR(50)`, virtual.
+- `skin_id_origem VARCHAR(150)`, virtual.
+
+Ambas utilizam `utf8mb4_bin` e extraem valores do JSON `metadados_origem`.
+
+### Índice composto
+
+O índice `idx_itens_catalogo_origem_skin` também foi criado manualmente no MySQL Workbench e verificado.
+
+Colunas, nesta ordem:
+
+1. `app_id`
+2. `fonte_origem`
+3. `skin_id_origem`
+
+O `EXPLAIN` da consulta direta por `skin_id` passou de aproximadamente 20.111 para 10 entradas estimadas.
+
+Essa comparação representa estimativas do otimizador, não uma medição de tempo ou do número de bloqueios adquiridos.
+
+### Índices de `itens_colecoes_catalogo`
+
+Verificados com `SHOW INDEX`:
+
+- `PRIMARY (item_catalogo_id, colecao_catalogo_id)`.
+- `idx_itens_colecoes_colecao (colecao_catalogo_id)`.
+
+Nenhum índice adicional será criado neste momento.
+
+### Índices de `colecoes_catalogo`
+
+Verificados com `SHOW INDEX`:
+
+- `PRIMARY (id)`.
+- `uq_colecoes_fonte_externo (fonte, id_externo)`.
+- `idx_colecoes_nome (nome)`.
+- `idx_colecoes_tipo (tipo_colecao)`.
+
+Nenhum índice adicional será criado neste momento.
+
+### Integridade referencial e isolamento
+
+Constraints confirmadas por `SHOW CREATE TABLE`:
+
+- `itens_catalogo`: UNIQUE (`app_id`, `nome_mercado`).
+- `colecoes_catalogo`: UNIQUE (`fonte`, `id_externo`).
+- `itens_colecoes_catalogo`: PRIMARY KEY (`item_catalogo_id`, `colecao_catalogo_id`).
+- FK `fk_itens_colecoes_item`: referencia `itens_catalogo(id)` com `ON DELETE CASCADE`.
+- FK `fk_itens_colecoes_colecao`: referencia `colecoes_catalogo(id)` com `ON DELETE CASCADE`.
+
+Isolamento observado:
+
+- Global: `REPEATABLE READ`.
+- Sessão do MySQL Workbench: `REPEATABLE READ`.
+- Isolamento efetivo do Engine SQLAlchemy: pendente de verificação.
+
+As constraints atuais impedem a duplicação do mesmo par
+item-coleção, mas não garantem, isoladamente, a exclusividade
+de uma coleção por `skin_id`.
+
+O serviço verifica vínculos existentes e rejeita conflitos durante a
+associação. O comportamento com múltiplos escritores permanece
+sem validação empírica no InnoDB.
+
+### Quantidade de registros relacionais
+
+Última verificação:
+
+- `colecoes_catalogo`: 0 registros.
+- `itens_colecoes_catalogo`: 0 registros.
+
+### EXPLAIN da consulta com JOINs
+
+A consulta de `obter_colecoes_catalogo_por_skin_ids()` apresentou:
+
+| Tabela | Acesso | Índice escolhido | Linhas estimadas |
+|---|---|---|---|
+| `ic` | `index` | `idx_itens_colecoes_colecao` | 1 |
+| `c` | `eq_ref` | `PRIMARY` | 1 |
+| `i` | `eq_ref` | `PRIMARY` | 1 |
+
+Observações:
+
+- O otimizador iniciou por `itens_colecoes_catalogo`.
+- O plano apresentou `Using temporary; Using filesort`.
+- As tabelas relacionais estavam vazias.
+- O índice composto da tabela `itens_catalogo` não foi escolhido nesse plano.
+- Não há evidência suficiente para justificar novos índices ou mudanças no SQL.
+- O plano deverá ser reavaliado quando houver dados representativos.
+
+### Revisão do JOIN bloqueante — Tarefa 005
+
+A revisão estática manteve o JOIN com FOR UPDATE. A primeira consulta
+já bloqueia os itens comerciais usados na associação. O JOIN ainda
+consulta vínculos atuais e pode bloquear registros ou intervalos nas
+três tabelas, conforme o plano e o isolamento efetivo.
+
+Restringir o bloqueio com FOR UPDATE OF pode alterar a visibilidade das
+tabelas omitidas sob REPEATABLE READ e a interação com exclusões em
+cascata. A revisão não confirmou equivalência para esses cenários nem
+uma redução efetiva de contenção com dados representativos.
+
+A conclusão é estática. O baseline de 807 testes permanece como
+resultado da Tarefa 004.
+
+## Política de alterações no banco
+
+O desenvolvedor executa manualmente os comandos no MySQL e gerencia o
+esquema pelo MySQL Workbench. O projeto segue a [política de gerenciamento
+do esquema](DATABASE.md) e mantém a reprodução integral do esquema para
+novos ambientes como pendência de deploy.
+
+## Próxima tarefa
+
+**Tarefa 009 — Fluxo operacional de importação de coleções (pendente).**
+
+Priorizar validação do conjunto antes da divisão, prévia por padrão,
+confirmação explícita, lotes de 100 e relatório consolidado. Validar
+o fluxo com Pytest, mocks, SQLite quando aplicável e revisão estática.
+O tratamento de falhas de conexão e a reconciliação de `COMMIT` incerto
+(Tarefa 008) continuam pendentes.
+
+A execução inicial deverá evitar escritores concorrentes sobre itens,
+coleções e vínculos. A sequência do script controla apenas suas próprias
+operações. Consulte [IMPORTS.md](IMPORTS.md).
+
+### Histórico recente
+
+- [x] Tarefa 002: auditoria estática de transações e concorrência.
+- [x] Tarefa 003: unificação da resolução e bloqueio dos itens comerciais, com quatro casos de teste líquidos adicionais.
+- [x] Tarefa 003: regressão com 805 testes aprovados.
+- [x] Tarefa 004: ordenação do lote por `(fonte, id_externo)` normalizados, após a validação da entrada completa.
+- [x] Tarefa 004: entrada original, resumo público e conexão preservados. Regressão com 807 testes aprovados.
+- [x] Tarefa 005: revisão estática do JOIN com FOR UPDATE. SQL preservado e validação em InnoDB ainda pendente.
+- [ ] Tarefa 006A: infraestrutura dedicada de integração MySQL — adiada, fora do planejamento imediato.
+- [ ] Tarefa 006B: validação empírica da concorrência no InnoDB — adiada, fora do planejamento imediato.
+- [ ] Tarefa 007: validação de rollback e idempotência no MySQL — reavaliar na estabilização.
+- [ ] Tarefa 008: recuperação de conexão e reconciliação de `COMMIT` incerto.
+- [ ] Tarefa 009: script operacional de importação das coleções — próxima prioridade.
+
+## Pendências técnicas imediatas
+
+- [x] Auditar estaticamente as transações e os bloqueios.
+- [x] Identificar riscos concretos de concorrência.
+- [x] Corrigir a segunda leitura dos itens após o bloqueio.
+- [x] Confirmar constraints e FKs instaladas no MySQL.
+- [x] Verificar isolamento global e da sessão Workbench.
+- [x] Implementar ordenação determinística das coleções.
+- [x] Revisar estaticamente o alcance dos bloqueios no JOIN com FOR UPDATE.
+- [ ] Criar e testar o fluxo operacional de importação.
+- [ ] Definir e testar o tratamento de falhas, reconexão e `COMMIT` incerto.
+
+### Validações para reavaliar na estabilização
+
+Antes de habilitar múltiplos escritores concorrentes, reavaliar a
+validação de isolamento das conexões SQLAlchemy, planos com dados
+representativos, bloqueios, deadlocks, rollback e idempotência no
+InnoDB. A [estratégia de testes](TESTING.md) separa essas verificações
+da validação da etapa atual.
+
+## Demais pendências da etapa 6.3.3
+
+- [ ] Associar categorias adicionais aos agrupamentos.
+- [ ] Orquestrar importação de contêineres.
+- [ ] Orquestrar conteúdos dos contêineres.
+- [ ] Implementar prévia, confirmação explícita e lotes de 100 registros no fluxo operacional.
+- [ ] Implementar até três tentativas por lote, conforme a política de recuperação definida.
+- [ ] Gerenciar recuperação de conexão com `engine.dispose()` quando apropriado.
+- [ ] Consolidar relatórios de importação.
+
+## Regras de progresso
+
+- Atualizar este documento após tarefas efetivamente validadas.
+- Preservar evidências de testes e comandos executados.
+- Não marcar testes reais do MySQL como concluídos com base apenas em mocks.
+- Não avançar automaticamente para uma nova etapa.
+- Manter `docs/ROADMAP.md` sincronizado com conclusões confirmadas.
+- Respeitar a regra de que operações SQL reais são realizadas pelo usuário.
