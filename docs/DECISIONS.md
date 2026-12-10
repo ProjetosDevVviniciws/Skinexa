@@ -126,21 +126,27 @@ os deadlocks ou os tempos de execução em carga.
 
 ## ADR-006 — Transações independentes por lote
 
-Status: Aceita. O wrapper por lote está implementado. A orquestração
-operacional de coleções segue pendente.
+Status: Aceita. O importador relacional e o wrapper transacional para
+lotes preparados estão implementados e cobertos por testes automatizados.
+A recuperação de conexão e a reconciliação de `COMMIT` incerto seguem pendentes.
 
 ### Decisão
 
 Utilizar uma transação para cada lote de importação.
 
-O wrapper utiliza `engine.begin()` e compartilha a `Connection`
-com todas as operações do lote.
+A camada operacional valida e ordena o conjunto completo antes de
+dividi-lo. O serviço recebe lotes já preparados por
+`importar_lote_colecoes_preparadas_csgo_api_transacional()`. O wrapper
+utiliza `engine.begin()` e compartilha a `Connection` com todas as
+operações do lote.
 
 ### Consequências
 
 - O wrapper confirma o lote ao sair com sucesso e inicia rollback se uma exceção interromper o processamento.
 - Lotes anteriores não são revertidos por falhas posteriores.
-- O script operacional coordenará os retries.
+- O script interrompe a execução no primeiro lote sem confirmação e
+  inclui no relatório apenas os lotes confirmados. A política de novas
+  tentativas pertence à camada operacional e está pendente na Tarefa 008.
 - A política de novas tentativas precisa considerar a idempotência lógica e reconciliar o estado antes de repetir um lote cujo `COMMIT` teve resultado incerto.
 
 ---
