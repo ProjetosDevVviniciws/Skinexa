@@ -6,11 +6,11 @@ Pytest, executado pelo Poetry.
 
 ## Baseline
 
-Última regressão confirmada: **807 testes aprovados** em 1,73 s,
-na Tarefa 004. Os resultados anteriores estão em [STATUS.md](STATUS.md).
-O total é a quantidade de casos aprovados naquela execução. Ele não
-representa percentual de cobertura nem validação em produção.
-Atualize o baseline após uma nova execução completa aprovada.
+O baseline vigente e o histórico das regressões estão em
+[STATUS.md](STATUS.md#baseline-de-testes). A quantidade de casos
+aprovados é registrada após uma execução completa e bem-sucedida.
+O resultado indica o que foi exercitado pela suíte e não mede cobertura
+nem comprova comportamento em produção.
 
 ## Comandos
 
@@ -26,10 +26,10 @@ Testes específicos:
 poetry run pytest tests/database/test_itens_catalogo.py -v
 ```
 
-Exemplo de service:
+Testes do serviço e do CLI de importação de coleções:
 
 ```powershell
-poetry run pytest tests/services/test_catalogo_importacao_colecoes.py -v
+poetry run pytest tests/services/test_catalogo_importacao_colecoes.py tests/scripts/test_importar_colecoes_csgo_api.py -v
 ```
 
 ## Organização
