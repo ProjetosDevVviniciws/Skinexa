@@ -275,7 +275,7 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [x] Implementar `validar_colecoes_csgo_api()` em [`validacao_colecoes.py`](../src/skinexa/services/catalogo/validacao_colecoes.py)
 - [x] Identificar coleções duplicadas por `(fonte, id_externo)` no conjunto recebido
 - [x] Identificar `skin_id` associado a coleções diferentes no conjunto recebido
-- [x] Validar o conjunto completo antes da divisão em lotes, como regra disponível para o futuro script
+- [x] Validar o conjunto completo no script operacional antes da divisão em lotes (Tarefa 009)
 - [x] Criar testes unitários para normalização e validação global
 
 ##### 6.3.3.3 Resolução e associação de itens comerciais
@@ -293,10 +293,9 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 
 ##### 6.3.3.4 Importação e fronteiras transacionais
 
-- [x] Implementar `importar_colecao_csgo_api()`
-- [x] Implementar `importar_lote_colecoes_csgo_api()`
-- [x] Validar todo o lote antes de gravar e processar os DTOs em ordem canônica por `(fonte, id_externo)`, conforme a Tarefa 004
-- [x] Implementar `importar_lote_colecoes_csgo_api_transacional()` com `engine.begin()`
+- [x] Consolidar a persistência de coleções em `_persistir_lote_colecoes_preparadas()`, reutilizando os DTOs e `skin_ids` preparados pelo script
+- [x] Validar todo o conjunto antes de gravar e processar os DTOs em ordem canônica por `(fonte, id_externo)`
+- [x] Usar `importar_lote_colecoes_preparadas_csgo_api_transacional()` como entrada pública da persistência, com `engine.begin()` por lote
 - [x] Manter o controle de transações fora das queries
 - [x] Criar testes do wrapper transacional com SQLite temporário: commit, rollback e independência entre lotes
 - [ ] Reavaliar commit, rollback e reexecução após falhas no MySQL durante a estabilização
@@ -349,17 +348,18 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 
 ##### 6.3.3.8 Scripts operacionais de importação
 
-- [ ] Criar script operacional de importação das coleções — próxima prioridade
-- [ ] Consultar a origem e validar todos os registros antes da divisão em lotes
-- [ ] Exibir prévia e relatório de validação sem persistência por padrão
-- [ ] Exigir confirmação explícita antes de gravar no MySQL
-- [ ] Dividir em lotes com tamanho padrão de **100 registros** (`int`)
-- [ ] Executar os lotes em sequência, uma transação por lote, e planejar a primeira execução sem escritores concorrentes
+- [x] Criar o script operacional de importação das coleções (Tarefa 009)
+- [x] Consultar a CSGO-API e validar todos os registros antes da divisão em lotes
+- [x] Exibir prévia e relatório de validação sem persistência por padrão
+- [x] Exigir `--aplicar` e confirmação interativa antes de iniciar a gravação
+- [x] Dividir o conjunto ordenado em lotes de até 100 coleções
+- [x] Executar os lotes em sequência, com uma transação por lote, e documentar o uso de um único escritor na primeira aplicação
 - [ ] Implementar até **3 tentativas por lote** para falhas de conexão recuperáveis
 - [ ] Utilizar `engine.dispose()` quando apropriado à recuperação do pool
 - [ ] Considerar resultados incertos de commit antes de repetir uma transação
-- [ ] Consolidar métricas de coleções, relacionamentos e `skin_ids` sem correspondência
-- [ ] Criar testes do script, incluindo prévia, confirmação, falhas e recuperação
+- [x] Consolidar métricas de coleções, relacionamentos e `skin_ids` sem correspondência apenas para lotes confirmados
+- [x] Testar prévia, confirmação, divisão em lotes e interrupção após falha
+- [ ] Testar a recuperação de conexão e a reconciliação de `COMMIT` incerto (Tarefa 008)
 - [ ] Planejar scripts operacionais dos demais agrupamentos com os mesmos controles de execução
 
 ##### 6.3.3.9 Qualidade e conclusão da etapa
@@ -368,8 +368,9 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 - [x] Criar testes da validação global das coleções
 - [x] Criar testes da entrada transacional com SQLite temporário
 - [x] Executar a regressão completa da Tarefa 004: **807 testes aprovados**. Histórico em [STATUS.md](STATUS.md).
+- [x] Executar a regressão da Tarefa 009 e da consolidação do serviço: **830** e **800 testes aprovados**, respectivamente.
 - [ ] Completar testes específicos de contêineres, conteúdos e associações adicionais conforme a nova orquestração
-- [ ] Validar o fluxo operacional de prévia, confirmação, lotes, tratamento de falhas e consolidação com testes automatizados
+- [x] Validar prévia, confirmação, lotes, interrupção após falha e consolidação com testes automatizados
 - [ ] Verificar idempotência lógica e rollback do fluxo operacional com mocks e SQLite quando aplicável
 - [ ] Encerrar a etapa 6.3.3 após as verificações da etapa atual. A validação empírica do MySQL permanece registrada na etapa 6.3.3.6
 
