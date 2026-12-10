@@ -10,7 +10,11 @@ Skinexa 1.0 — Em desenvolvimento.
 
 ## Baseline de testes
 
-- Baseline vigente: **807 testes aprovados** em 1,73 s, sem falhas, na regressão da Tarefa 004.
+- Baseline vigente: **800 testes aprovados** em 6,77 s, sem falhas, após a consolidação do serviço de importação de coleções.
+- Testes direcionados da consolidação: **157 testes aprovados** em 3,19 s, sem falhas.
+- Regressão da Tarefa 009: **830 testes aprovados** em 2,70 s, sem falhas.
+- Testes direcionados da Tarefa 009: **135 testes aprovados** em 1,37 s, sem falhas.
+- Regressão anterior: **807 testes aprovados** em 1,73 s, sem falhas, na regressão da Tarefa 004.
 - Testes direcionados da Tarefa 004: **164 testes aprovados** em 0,31 s, sem falhas.
 - Regressão da Tarefa 003: **805 testes aprovados** em 3,31 s.
 - Testes direcionados da Tarefa 003: **203 testes aprovados** em 1,09 s.
@@ -28,7 +32,7 @@ Skinexa 1.0 — Em desenvolvimento.
 - [x] DTOs das coleções e relacionamentos.
 - [x] Normalização de coleções da CSGO-API.
 - [x] Extração de `skin_ids`.
-- [x] Validador disponível para o conjunto completo. A chamada antes da divisão em lotes será responsabilidade do script operacional.
+- [x] Validação global do conjunto completo no script operacional antes da divisão em lotes.
 - [x] Testes automatizados da validação global.
 
 ### Services e persistência
@@ -39,7 +43,7 @@ Skinexa 1.0 — Em desenvolvimento.
 - [x] Validação de conflitos entre coleções.
 - [x] Bloqueio dos itens comerciais com `SELECT ... FOR UPDATE`.
 - [x] Resolução dos IDs comerciais usados nas associações pela própria consulta bloqueante, sem uma segunda leitura desses itens (Tarefa 003).
-- [x] Importação individual e em lote.
+- [x] Importação relacional em lotes já preparados.
 - [x] Wrapper transacional com `engine.begin()`.
 - [x] Testes do wrapper para commit e rollback com SQLite em memória e persistência simulada.
 - [x] Separação entre controle transacional e queries.
@@ -182,17 +186,14 @@ novos ambientes como pendência de deploy.
 
 ## Próxima tarefa
 
-**Tarefa 009 — Fluxo operacional de importação de coleções (pendente).**
+**Tarefa 008 — Recuperação de conexão e reconciliação de COMMIT incerto (pendente).**
 
-Priorizar validação do conjunto antes da divisão, prévia por padrão,
-confirmação explícita, lotes de 100 e relatório consolidado. Validar
-o fluxo com Pytest, mocks, SQLite quando aplicável e revisão estática.
-O tratamento de falhas de conexão e a reconciliação de `COMMIT` incerto
-(Tarefa 008) continuam pendentes.
+A Tarefa 009 concluiu o fluxo operacional e sua validação automatizada.
+O script interrompe a execução ao primeiro lote sem confirmação.
+A política de recuperação e de reconciliação permanece pendente.
 
 A execução inicial deverá evitar escritores concorrentes sobre itens,
-coleções e vínculos. A sequência do script controla apenas suas próprias
-operações. Consulte [IMPORTS.md](IMPORTS.md).
+coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
 
 ### Histórico recente
 
@@ -206,7 +207,9 @@ operações. Consulte [IMPORTS.md](IMPORTS.md).
 - [ ] Tarefa 006B: validação empírica da concorrência no InnoDB — adiada, fora do planejamento imediato.
 - [ ] Tarefa 007: validação de rollback e idempotência no MySQL — reavaliar na estabilização.
 - [ ] Tarefa 008: recuperação de conexão e reconciliação de `COMMIT` incerto.
-- [ ] Tarefa 009: script operacional de importação das coleções — próxima prioridade.
+- [x] Tarefa 009: importador relacional com validação global, prévia, confirmação interativa, lotes independentes de até 100 e resumo dos lotes confirmados.
+- [x] Tarefa 009: 135 testes direcionados e 830 na suíte completa, com rede externa e MySQL bloqueados.
+- [x] Consolidação posterior da importação de coleções: removidas as três entradas que recebiam registros brutos. A validação e a ordenação permanecem no fluxo do CLI. A regressão foi de 800 testes com rede externa e MySQL bloqueados.
 
 ## Pendências técnicas imediatas
 
@@ -217,7 +220,7 @@ operações. Consulte [IMPORTS.md](IMPORTS.md).
 - [x] Verificar isolamento global e da sessão Workbench.
 - [x] Implementar ordenação determinística das coleções.
 - [x] Revisar estaticamente o alcance dos bloqueios no JOIN com FOR UPDATE.
-- [ ] Criar e testar o fluxo operacional de importação.
+- [x] Criar e testar o fluxo operacional de importação.
 - [ ] Definir e testar o tratamento de falhas, reconexão e `COMMIT` incerto.
 
 ### Validações para reavaliar na estabilização
@@ -233,10 +236,10 @@ da validação da etapa atual.
 - [ ] Associar categorias adicionais aos agrupamentos.
 - [ ] Orquestrar importação de contêineres.
 - [ ] Orquestrar conteúdos dos contêineres.
-- [ ] Implementar prévia, confirmação explícita e lotes de 100 registros no fluxo operacional.
+- [x] Implementar prévia, confirmação explícita e lotes de 100 registros no fluxo operacional.
 - [ ] Implementar até três tentativas por lote, conforme a política de recuperação definida.
 - [ ] Gerenciar recuperação de conexão com `engine.dispose()` quando apropriado.
-- [ ] Consolidar relatórios de importação.
+- [x] Consolidar relatórios de importação.
 
 ## Regras de progresso
 
