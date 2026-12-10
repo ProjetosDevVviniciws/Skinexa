@@ -97,16 +97,18 @@ e aguardar que ele execute manualmente.
 - Não misturar consulta externa, normalização e persistência
   em uma única função de responsabilidade genérica.
 
-O limite de três tentativas por lote é um requisito do futuro
-script de importação de coleções, ainda não implementado.
+O importador relacional interrompe a execução no primeiro lote sem
+confirmação. A política de até três tentativas por lote e a reconciliação
+de COMMIT incerto permanecem pendentes.
 
 ## Testes
 
 O último baseline confirmado é:
 
-807 testes aprovados com `poetry run pytest`.
+800 testes aprovados com `poetry run pytest`.
 
-Esse resultado corresponde à regressão da Tarefa 004.
+Esse resultado corresponde à regressão após a consolidação do serviço
+de importação de coleções.
 
 O baseline deve ser atualizado após cada nova
 execução completa e bem-sucedida da suíte.
