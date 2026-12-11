@@ -10,7 +10,9 @@ Skinexa 1.0 — Em desenvolvimento.
 
 ## Baseline de testes
 
-- Baseline vigente: **800 testes aprovados** em 6,77 s, sem falhas, após a consolidação do serviço de importação de coleções.
+- Baseline vigente: **812 testes aprovados** em 8,44 s, sem falhas, na regressão da Tarefa 008A.
+- Testes direcionados da Tarefa 008A: **48 testes aprovados** em 4,32 s, sem falhas.
+- Regressão anterior: **800 testes aprovados** em 6,77 s, sem falhas, após a consolidação do serviço de importação de coleções.
 - Testes direcionados da consolidação: **157 testes aprovados** em 3,19 s, sem falhas.
 - Regressão da Tarefa 009: **830 testes aprovados** em 2,70 s, sem falhas.
 - Testes direcionados da Tarefa 009: **135 testes aprovados** em 1,37 s, sem falhas.
@@ -186,11 +188,13 @@ novos ambientes como pendência de deploy.
 
 ## Próxima tarefa
 
-**Tarefa 008 — Recuperação de conexão e reconciliação de COMMIT incerto (pendente).**
+**Tarefas 008B e 008C — Recuperação de conexão e reconciliação de COMMIT incerto (pendentes).**
 
-A Tarefa 009 concluiu o fluxo operacional e sua validação automatizada.
-O script interrompe a execução ao primeiro lote sem confirmação.
-A política de recuperação e de reconciliação permanece pendente.
+A Tarefa 008A concluiu a renovação preventiva opcional do pool
+entre lotes confirmados, com intervalo padrão de 10 ao habilitar.
+Os testes com mocks cobrem a ordem das operações e as falhas.
+A eficácia da renovação em conexões instáveis no MySQL continua
+sem validação empírica.
 
 A execução inicial deverá evitar escritores concorrentes sobre itens,
 coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
@@ -206,7 +210,8 @@ coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
 - [ ] Tarefa 006A: infraestrutura dedicada de integração MySQL — adiada, fora do planejamento imediato.
 - [ ] Tarefa 006B: validação empírica da concorrência no InnoDB — adiada, fora do planejamento imediato.
 - [ ] Tarefa 007: validação de rollback e idempotência no MySQL — reavaliar na estabilização.
-- [ ] Tarefa 008: recuperação de conexão e reconciliação de `COMMIT` incerto.
+- [x] Tarefa 008A: renovação preventiva opcional do pool, com relatório preservado se a manutenção falhar.
+- [ ] Tarefas 008B e 008C: recuperação de conexão e reconciliação de `COMMIT` incerto.
 - [x] Tarefa 009: importador relacional com validação global, prévia, confirmação interativa, lotes independentes de até 100 e resumo dos lotes confirmados.
 - [x] Tarefa 009: 135 testes direcionados e 830 na suíte completa, com rede externa e MySQL bloqueados.
 - [x] Consolidação posterior da importação de coleções: removidas as três entradas que recebiam registros brutos. A validação e a ordenação permanecem no fluxo do CLI. A regressão foi de 800 testes com rede externa e MySQL bloqueados.
@@ -221,6 +226,7 @@ coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
 - [x] Implementar ordenação determinística das coleções.
 - [x] Revisar estaticamente o alcance dos bloqueios no JOIN com FOR UPDATE.
 - [x] Criar e testar o fluxo operacional de importação.
+- [x] Implementar e testar a renovação preventiva opcional do pool entre lotes confirmados.
 - [ ] Definir e testar o tratamento de falhas, reconexão e `COMMIT` incerto.
 
 ### Validações para reavaliar na estabilização
