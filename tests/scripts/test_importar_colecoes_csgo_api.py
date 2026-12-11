@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
@@ -67,7 +68,8 @@ def ambiente(monkeypatch):
         persistir=persistir,
     )
 
-def test_previa_padrao_conta_skins_distintas_sem_gravar(ambiente, capsys):
+@pytest.mark.parametrize("argumentos", [[], ["--renovar-pool", "1"]])
+def test_previa_conta_skins_distintas_sem_gravar(ambiente, capsys, argumentos):
     """Mostra totais e avisos da API sem carregar o engine."""
     
     registros = criar_registros(2)
@@ -75,7 +77,7 @@ def test_previa_padrao_conta_skins_distintas_sem_gravar(ambiente, capsys):
     registros[1]["contains"] = []
     ambiente.buscar.return_value = registros
 
-    assert script.main([]) == 0
+    assert script.main(argumentos) == 0
 
     saida = capsys.readouterr()
     assert "Coleções validadas: 2" in saida.out
@@ -87,6 +89,7 @@ def test_previa_padrao_conta_skins_distintas_sem_gravar(ambiente, capsys):
     ambiente.buscar.assert_called_once_with("collections")
     ambiente.carregar_engine.assert_not_called()
     ambiente.engine.begin.assert_not_called()
+    ambiente.engine.dispose.assert_not_called()
     ambiente.persistir.assert_not_called()
     ambiente.entrada.assert_not_called()
 
@@ -306,10 +309,11 @@ def test_aplicacao_valida_uma_vez_e_preserva_ordem_canonica(ambiente, capsys, in
     assert "usuario-secreto" not in saida.out + saida.err
     assert "senha-secreta" not in saida.out + saida.err
 
+@pytest.mark.parametrize("opcoes_pool", [["--renovar-pool"], ["--renovar-pool", "2"]])
 def test_excecao_no_commit_interrompe_sem_retry_e_preserva_resumo(
-    ambiente, monkeypatch, capsys,
+    ambiente, monkeypatch, capsys, opcoes_pool,
 ):
-    """Consolida o primeiro lote e trata a falha no segundo commit como incerta."""
+    """Preserva o primeiro lote e não renova o pool após um commit incerto."""
     
     ambiente.buscar.return_value = criar_registros(201)
     contextos = [MagicMock(), MagicMock()]
@@ -329,7 +333,7 @@ def test_excecao_no_commit_interrompe_sem_retry_e_preserva_resumo(
         importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
     )
 
-    assert script.main(["--aplicar"]) == 1
+    assert script.main(["--aplicar", *opcoes_pool]) == 1
 
     assert ambiente.persistir.call_count == 2
     assert ambiente.engine.begin.call_count == 2
@@ -369,3 +373,102 @@ def test_falha_ao_configurar_destino_nao_expoe_url(ambiente, capsys):
     assert "senha-secreta" not in saida.out + saida.err
     ambiente.entrada.assert_not_called()
     ambiente.persistir.assert_not_called()
+
+@pytest.mark.parametrize(
+    ("opcoes_pool", "total_lotes", "renovacoes"),
+    [
+        ([], 11, []),
+        (["--renovar-pool"], 9, []),
+        (["--renovar-pool"], 10, []),
+        (["--renovar-pool"], 11, [10]),
+        (["--renovar-pool", "2"], 7, [2, 4, 6]),
+    ],
+)
+
+def test_renova_pool_somente_entre_lotes_confirmados(
+    ambiente, monkeypatch, capsys, opcoes_pool, total_lotes, renovacoes,
+):
+    """Renova no intervalo configurado, após sair da transação e antes do próximo lote."""
+    
+    monkeypatch.setattr(script, "TAMANHO_LOTE", 1)
+    ambiente.buscar.return_value = criar_registros(total_lotes)
+    transacao_ativa = False
+    confirmados = 0
+    renovacoes_observadas = []
+
+    @contextmanager
+    def transacao():
+        nonlocal transacao_ativa, confirmados
+        transacao_ativa = True
+        try:
+            yield Mock()
+            confirmados += 1
+        finally:
+            transacao_ativa = False
+
+    def renovar():
+        assert not transacao_ativa
+        assert ambiente.engine.begin.call_count == confirmados
+        renovacoes_observadas.append(confirmados)
+
+    ambiente.engine.begin.side_effect = transacao
+    ambiente.engine.dispose.side_effect = renovar
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+    monkeypatch.setattr(
+        importacao_colecoes, "associar_itens_colecao_catalogo", Mock(return_value=(1, 2, 1))
+    )
+
+    assert script.main(["--aplicar", *opcoes_pool]) == 0
+
+    assert renovacoes_observadas == renovacoes
+    assert ambiente.engine.dispose.call_count == len(renovacoes)
+    assert ambiente.engine.begin.call_count == total_lotes
+    saida = capsys.readouterr()
+    assert f"Lotes confirmados: {total_lotes}/{total_lotes}" in saida.out
+    assert f"colecoes_processadas: {total_lotes}" in saida.out
+    assert f"relacionamentos_processados: {2 * total_lotes}" in saida.out
+    assert f"skin_ids_sem_correspondencia: {total_lotes}" in saida.out
+    assert saida.err == ""
+
+def test_falha_na_renovacao_interrompe_e_preserva_lotes_confirmados(ambiente, capsys):
+    """Distingue a falha de manutenção de um lote com commit incerto."""
+    
+    ambiente.buscar.return_value = criar_registros(201)
+    ambiente.persistir.return_value = {
+        "colecoes_processadas": 100,
+        "relacionamentos_processados": 120,
+        "skin_ids_sem_correspondencia": 3,
+    }
+    ambiente.engine.dispose.side_effect = RuntimeError("senha-secreta")
+
+    assert script.main(["--aplicar", "--renovar-pool", "1"]) == 1
+
+    ambiente.engine.dispose.assert_called_once_with()
+    ambiente.persistir.assert_called_once()
+    saida = capsys.readouterr()
+    assert "Lotes confirmados: 1/3" in saida.out
+    assert "Lotes não tentados: 2" in saida.out
+    assert "colecoes_processadas: 100" in saida.out
+    assert "relacionamentos_processados: 120" in saida.out
+    assert "skin_ids_sem_correspondencia: 3" in saida.out
+    assert "Falha na renovação preventiva do pool" in saida.err
+    assert "resultado não confirmado" not in saida.err
+    assert "senha-secreta" not in saida.out + saida.err
+
+@pytest.mark.parametrize(
+    "intervalo", 
+    ["0", "-1", "abc", "1.5"]
+)
+
+def test_rejeita_intervalo_invalido_antes_de_consultar_api(ambiente, capsys, intervalo):
+    """Recusa intervalos inválidos antes de consultar a API ou carregar o engine."""
+    
+    with pytest.raises(SystemExit) as erro:
+        script.main(["--aplicar", "--renovar-pool", intervalo])
+
+    assert erro.value.code == 2
+    assert "--renovar-pool" in capsys.readouterr().err
+    ambiente.buscar.assert_not_called()
+    ambiente.carregar_engine.assert_not_called()
