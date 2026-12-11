@@ -356,6 +356,7 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 - [x] Executar os lotes em sequência, com uma transação por lote, e documentar o uso de um único escritor na primeira aplicação
 - [ ] Implementar até **3 tentativas por lote** para falhas de conexão recuperáveis
 - [ ] Utilizar `engine.dispose()` quando apropriado à recuperação do pool
+- [x] Renovar opcionalmente o pool com `engine.dispose()` entre lotes confirmados, após o commit e somente se houver outro lote. O intervalo é configurável e o padrão ao habilitar é de 10 lotes (Tarefa 008A).
 - [ ] Considerar resultados incertos de commit antes de repetir uma transação
 - [x] Consolidar métricas de coleções, relacionamentos e `skin_ids` sem correspondência apenas para lotes confirmados
 - [x] Testar prévia, confirmação, divisão em lotes e interrupção após falha
