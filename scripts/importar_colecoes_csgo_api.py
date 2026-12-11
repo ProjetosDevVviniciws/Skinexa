@@ -20,6 +20,14 @@ from skinexa.services.catalogo.validacao_colecoes import (
 )
 
 TAMANHO_LOTE = 100
+INTERVALO_RENOVACAO_POOL = 10
+
+def _intervalo_positivo(valor: str) -> int:
+    """Aceita somente intervalos positivos de renovação do pool."""
+    intervalo = int(valor)
+    if intervalo <= 0:
+        raise argparse.ArgumentTypeError("O intervalo deve ser maior que zero.")
+    return intervalo
 
 def _carregar_engine() -> Engine:
     """Carrega a configuração de escrita somente no modo de aplicação."""
@@ -54,6 +62,8 @@ def _persistir_lotes(
     engine: Engine,
     colecoes: Sequence[ColecaoPreparada],
     total_lotes: int,
+    *,
+    intervalo_renovacao: int | None = None,
 ) -> int:
     """Consolida apenas os lotes que retornaram após o commit."""
     resumo = {
@@ -63,6 +73,7 @@ def _persistir_lotes(
     }
     lotes_confirmados = 0
     lote_sem_confirmacao = None
+    falha_renovacao = False
 
     for inicio in range(0, len(colecoes), TAMANHO_LOTE):
         lote = colecoes[inicio : inicio + TAMANHO_LOTE]
@@ -79,6 +90,17 @@ def _persistir_lotes(
             resumo[campo] += resultado[campo]
         lotes_confirmados += 1
 
+        if (
+            intervalo_renovacao is not None
+            and lotes_confirmados < total_lotes
+            and lotes_confirmados % intervalo_renovacao == 0
+        ):
+            try:
+                engine.dispose()
+            except (Exception, KeyboardInterrupt):
+                falha_renovacao = True
+                break
+
     print(f"Lotes confirmados: {lotes_confirmados}/{total_lotes}")
     for campo, total in resumo.items():
         print(f"{campo}: {total}")
@@ -94,6 +116,15 @@ def _persistir_lotes(
         print(f"Lotes não tentados: {total_lotes - lote_sem_confirmacao}")
         return 1
 
+    if falha_renovacao:
+        print(
+            "Falha na renovação preventiva do pool. "
+            "A importação foi interrompida após o último lote confirmado.",
+            file=sys.stderr,
+        )
+        print(f"Lotes não tentados: {total_lotes - lotes_confirmados}")
+        return 1
+
     return 0
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -106,6 +137,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--aplicar",
         action="store_true",
         help="Habilita a gravação após confirmação interativa.",
+    )
+    parser.add_argument(
+        "--renovar-pool",
+        nargs="?",
+        type=_intervalo_positivo,
+        const=INTERVALO_RENOVACAO_POOL,
+        metavar="LOTES",
+        help="Renova o pool entre lotes na aplicação (padrão ao habilitar: 10 lotes).",
     )
     argumentos = parser.parse_args(argv)
 
@@ -166,7 +205,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Gravação cancelada.", file=sys.stderr)
         return 1
 
-    return _persistir_lotes(engine, colecoes, total_lotes)
+    return _persistir_lotes(
+        engine,
+        colecoes,
+        total_lotes,
+        intervalo_renovacao=argumentos.renovar_pool,
+    )
 
 if __name__ == "__main__":
     sys.exit(main())
