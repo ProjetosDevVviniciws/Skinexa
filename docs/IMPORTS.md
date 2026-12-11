@@ -91,6 +91,24 @@ O wrapper usa `engine.begin()` uma vez por lote. Todas as operações
 usam a mesma `Connection`, e o resumo só retorna após o commit.
 Esse é o ponto de entrada público da persistência relacional. Os registros brutos são preparados pela camada operacional antes da chamada.
 
+## Renovação preventiva do pool
+
+A opção `--renovar-pool [LOTES]` fica desativada por padrão. Use
+`--aplicar --renovar-pool` para renovar a cada 10 lotes confirmados
+ou `--aplicar --renovar-pool 5` para usar um intervalo de 5. O
+intervalo deve ser um inteiro positivo. A prévia continua sem carregar
+o engine mesmo quando a opção está presente.
+
+A renovação usa `engine.dispose()` após o retorno do wrapper
+transacional e somente quando ainda há lotes a processar. Se a
+renovação falhar, a execução termina com código 1 e mantém o resumo
+dos lotes confirmados. Um lote sem confirmação não conta para o
+intervalo nem dispara uma renovação.
+
+O engine conserva `pool_pre_ping=True` e `pool_recycle=280`.
+A renovação é manutenção opcional entre lotes. Seu efeito sobre
+conexões instáveis não foi validado em MySQL.
+
 ## Recuperação de conexão
 
 A recuperação de conexão e a reconciliação após falhas permanecem pendentes na Tarefa 008.
@@ -165,14 +183,15 @@ Relacionamentos processados incluem vínculos já existentes.
 O relatório informa lotes previstos e confirmados e soma os três
 contadores somente após o retorno bem-sucedido do wrapper. Em caso de
 erro, identifica o lote com resultado não confirmado e quantos lotes
-ficaram sem tentativa. O comando retorna código 1, sem repetir lotes
-nem descartar o pool. Quando o commit pode ter sido enviado, reconcilie
-manualmente o estado antes de tentar de novo.
+ficaram sem tentativa. O comando retorna código 1, sem repetir o lote
+ou renovar o pool após a falha transacional. Quando o commit pode ter
+sido enviado, reconcilie manualmente o estado antes de tentar de novo.
 
 ## Pendências
 
 - [x] Prévia, confirmação explícita, lotes de 100 e relatório consolidado.
 - [x] Testes do script com mocks para sucesso, recusa e falha transacional.
+- [x] Renovação preventiva opcional do pool entre lotes confirmados (Tarefa 008A).
 - [ ] Política de recuperação, até três tentativas e reconciliação de `COMMIT` incerto.
 - [ ] Validação de concorrência, rollback e repetição de lotes no InnoDB.
 - [ ] Orquestração de contêineres e conteúdos.
