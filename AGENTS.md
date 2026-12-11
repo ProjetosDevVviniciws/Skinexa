@@ -105,10 +105,9 @@ de COMMIT incerto permanecem pendentes.
 
 O último baseline confirmado é:
 
-800 testes aprovados com `poetry run pytest`.
+812 testes aprovados com `poetry run pytest`.
 
-Esse resultado corresponde à regressão após a consolidação do serviço
-de importação de coleções.
+Esse resultado corresponde à regressão da Tarefa 008A.
 
 O baseline deve ser atualizado após cada nova
 execução completa e bem-sucedida da suíte.
