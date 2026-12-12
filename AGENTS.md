@@ -97,17 +97,18 @@ e aguardar que ele execute manualmente.
 - Não misturar consulta externa, normalização e persistência
   em uma única função de responsabilidade genérica.
 
-O importador relacional interrompe a execução no primeiro lote sem
-confirmação. A política de até três tentativas por lote e a reconciliação
-de COMMIT incerto permanecem pendentes.
+O importador relacional permite até três tentativas totais por lote
+para desconexões reconhecidas na abertura da transação. Falhas durante
+o processamento, encerramento ou em fase desconhecida interrompem a
+importação. A reconciliação de COMMIT incerto permanece pendente.
 
 ## Testes
 
 O último baseline confirmado é:
 
-812 testes aprovados com `poetry run pytest`.
+825 testes aprovados com `poetry run pytest`.
 
-Esse resultado corresponde à regressão da Tarefa 008A.
+Esse resultado corresponde à regressão da Tarefa 008B.
 
 O baseline deve ser atualizado após cada nova
 execução completa e bem-sucedida da suíte.
@@ -154,7 +155,26 @@ Caso a tarefa não seja concluída, registrar seu estado
 como pendente ou bloqueado, sem substituir o último
 baseline aprovado.
 
-Não modificar outros arquivos Markdown sem necessidade.
+## Sincronização da documentação
+
+Após qualquer alteração em arquivos do projeto, inclusive mudanças
+pontuais fora de uma tarefa formal, verificar se a alteração afeta
+a documentação Markdown existente, dentro ou fora de `docs/`.
+
+Consultar os documentos relacionados, incluindo `README.md`,
+`AGENTS.md`, `ROADMAP.md` e `STATUS.md` quando pertinentes.
+
+Atualizar somente os documentos diretamente afetados, preservando
+o escopo da tarefa e evitando modificações desnecessárias.
+
+Não registrar funcionalidades como concluídas sem implementação
+e validação correspondentes.
+
+Não alterar documentação apenas por padronização, reformatação
+ou preferência de estilo, salvo quando solicitado.
+
+Ao concluir a tarefa, informar quais documentos foram atualizados
+ou declarar que nenhuma atualização documental foi necessária.
 
 O Codex não deve iniciar a próxima tarefa automaticamente.
 
