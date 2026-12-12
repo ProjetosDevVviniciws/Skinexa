@@ -354,13 +354,13 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 - [x] Exigir `--aplicar` e confirmação interativa antes de iniciar a gravação
 - [x] Dividir o conjunto ordenado em lotes de até 100 coleções
 - [x] Executar os lotes em sequência, com uma transação por lote, e documentar o uso de um único escritor na primeira aplicação
-- [ ] Implementar até **3 tentativas por lote** para falhas de conexão recuperáveis
-- [ ] Utilizar `engine.dispose()` quando apropriado à recuperação do pool
+- [x] Implementar até **3 tentativas totais por lote** para desconexões MySQL 2006 e 2013 do PyMySQL na abertura da transação (Tarefa 008B).
+- [x] Usar `engine.dispose()` antes de repetir a abertura quando o SQLAlchemy não sinalizar a invalidação da conexão (Tarefa 008B).
 - [x] Renovar opcionalmente o pool com `engine.dispose()` entre lotes confirmados, após o commit e somente se houver outro lote. O intervalo é configurável e o padrão ao habilitar é de 10 lotes (Tarefa 008A).
-- [ ] Considerar resultados incertos de commit antes de repetir uma transação
+- [ ] Implementar a reconciliação de `COMMIT` incerto (Tarefa 008C).
 - [x] Consolidar métricas de coleções, relacionamentos e `skin_ids` sem correspondência apenas para lotes confirmados
 - [x] Testar prévia, confirmação, divisão em lotes e interrupção após falha
-- [ ] Testar a recuperação de conexão e a reconciliação de `COMMIT` incerto (Tarefa 008)
+- [x] Testar a recuperação na abertura e a interrupção sem nova tentativa quando o `COMMIT` estiver incerto (Tarefa 008B).
 - [ ] Planejar scripts operacionais dos demais agrupamentos com os mesmos controles de execução
 
 ##### 6.3.3.9 Qualidade e conclusão da etapa
