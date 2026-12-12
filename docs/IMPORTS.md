@@ -111,21 +111,30 @@ conexões instáveis não foi validado em MySQL.
 
 ## Recuperação de conexão
 
-A recuperação de conexão e a reconciliação após falhas permanecem pendentes na Tarefa 008.
+A Tarefa 008B permite até três tentativas totais por lote, incluindo a
+inicial. O retry é restrito à abertura do contexto transacional,
+antes de o wrapper entregar uma conexão ao processamento. Exige um
+`DBAPIError` com `OperationalError` do PyMySQL e código inteiro
+`2006` ou `2013` no primeiro argumento da exceção original.
 
-- Até três tentativas por lote.
-- Identificar erros de conexão recuperáveis.
-- Descartar o pool com engine.dispose() quando apropriado.
-- Obter nova conexão na tentativa seguinte.
-- Não repetir indefinidamente.
-- Não tratar qualquer erro SQL como perda de conexão.
+Cada tentativa usa um novo contexto transacional e o mesmo lote
+preparado. Quando `connection_invalidated` for verdadeiro, o
+SQLAlchemy já invalidou a conexão e o próximo checkout é suficiente.
+Se o código de desconexão for reconhecido na abertura sem esse sinal,
+o script chama `engine.dispose()` antes de tentar novamente. Falha
+no descarte ou esgotamento das tentativas interrompe a importação.
 
-O [importador do catálogo comercial](../scripts/importar_catalogo_csgo_api.py)
-implementa tratamento para falhas de conexão nessa importação. O
-[preenchimento legado](../scripts/preencher_colecoes_csgo_api.py)
-atualiza apenas a coluna `itens_catalogo.colecao`. O fluxo relacional de
-coleções ainda precisa de uma política de novas tentativas e de
-reconciliação do estado após um `COMMIT` de resultado incerto.
+Falhas no processamento, no encerramento para commit ou sem fase
+identificada encerram a importação sem retry. A validação em SQLite
+verifica rollback no processamento, mas não estabelece a política de
+retry dessa fase em MySQL. Erros de negócio, programação e integridade,
+deadlocks (`1213`) e lock wait timeouts (`1205`) ficam fora desta
+política automática. A Tarefa 008C trata da reconciliação de commit
+incerto.
+
+Esta política é independente da renovação preventiva do pool e
+dos fluxos do [catálogo comercial](../scripts/importar_catalogo_csgo_api.py)
+e do [preenchimento legado](../scripts/preencher_colecoes_csgo_api.py).
 
 ## Idempotência
 
@@ -182,16 +191,19 @@ Relacionamentos processados incluem vínculos já existentes.
 
 O relatório informa lotes previstos e confirmados e soma os três
 contadores somente após o retorno bem-sucedido do wrapper. Em caso de
-erro, identifica o lote com resultado não confirmado e quantos lotes
-ficaram sem tentativa. O comando retorna código 1, sem repetir o lote
-ou renovar o pool após a falha transacional. Quando o commit pode ter
-sido enviado, reconcilie manualmente o estado antes de tentar de novo.
+erro, identifica o lote, a tentativa e a fase, com mensagens que não
+incluem a exceção original. Se o fluxo interromper, o código de saída
+é 1 e o relatório mantém os lotes confirmados e indica quantos lotes
+ficaram sem tentativa. Se o commit pode ter sido enviado ou a fase é
+desconhecida, reconcilie manualmente o estado antes de tentar de novo.
 
 ## Pendências
 
 - [x] Prévia, confirmação explícita, lotes de 100 e relatório consolidado.
 - [x] Testes do script com mocks para sucesso, recusa e falha transacional.
 - [x] Renovação preventiva opcional do pool entre lotes confirmados (Tarefa 008A).
-- [ ] Política de recuperação, até três tentativas e reconciliação de `COMMIT` incerto.
+- [x] Recuperação na abertura, com até três tentativas totais por lote (Tarefa 008B).
+- [ ] Reconciliação de `COMMIT` incerto (Tarefa 008C).
+- [ ] Avaliar retry após falha durante o processamento no MySQL, deadlocks e timeouts de bloqueio.
 - [ ] Validação de concorrência, rollback e repetição de lotes no InnoDB.
 - [ ] Orquestração de contêineres e conteúdos.
