@@ -10,7 +10,9 @@ Skinexa 1.0 — Em desenvolvimento.
 
 ## Baseline de testes
 
-- Baseline vigente: **812 testes aprovados** em 8,44 s, sem falhas, na regressão da Tarefa 008A.
+- Baseline vigente: **825 testes aprovados** em 2,89 s, sem falhas, na regressão da Tarefa 008B.
+- Testes direcionados da Tarefa 008B: **61 testes aprovados** em 1,32 s, sem falhas.
+- Regressão anterior: **812 testes aprovados** em 8,44 s, sem falhas, na regressão da Tarefa 008A.
 - Testes direcionados da Tarefa 008A: **48 testes aprovados** em 4,32 s, sem falhas.
 - Regressão anterior: **800 testes aprovados** em 6,77 s, sem falhas, após a consolidação do serviço de importação de coleções.
 - Testes direcionados da consolidação: **157 testes aprovados** em 3,19 s, sem falhas.
@@ -188,13 +190,12 @@ novos ambientes como pendência de deploy.
 
 ## Próxima tarefa
 
-**Tarefas 008B e 008C — Recuperação de conexão e reconciliação de COMMIT incerto (pendentes).**
+**Tarefa 008C — Reconciliação de COMMIT incerto (pendente).**
 
-A Tarefa 008A concluiu a renovação preventiva opcional do pool
-entre lotes confirmados, com intervalo padrão de 10 ao habilitar.
-Os testes com mocks cobrem a ordem das operações e as falhas.
-A eficácia da renovação em conexões instáveis no MySQL continua
-sem validação empírica.
+A Tarefa 008B permite até três tentativas totais para desconexões
+MySQL 2006 e 2013 do PyMySQL na abertura, antes do processamento.
+Falhas durante o processamento, encerramento para commit ou em fase
+desconhecida interrompem o lote. A reconciliação permanece manual.
 
 A execução inicial deverá evitar escritores concorrentes sobre itens,
 coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
@@ -211,7 +212,8 @@ coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
 - [ ] Tarefa 006B: validação empírica da concorrência no InnoDB — adiada, fora do planejamento imediato.
 - [ ] Tarefa 007: validação de rollback e idempotência no MySQL — reavaliar na estabilização.
 - [x] Tarefa 008A: renovação preventiva opcional do pool, com relatório preservado se a manutenção falhar.
-- [ ] Tarefas 008B e 008C: recuperação de conexão e reconciliação de `COMMIT` incerto.
+- [x] Tarefa 008B: recuperação conservadora na abertura, com limite de três tentativas totais e preservação dos lotes confirmados.
+- [ ] Tarefa 008C: reconciliação de `COMMIT` incerto.
 - [x] Tarefa 009: importador relacional com validação global, prévia, confirmação interativa, lotes independentes de até 100 e resumo dos lotes confirmados.
 - [x] Tarefa 009: 135 testes direcionados e 830 na suíte completa, com rede externa e MySQL bloqueados.
 - [x] Consolidação posterior da importação de coleções: removidas as três entradas que recebiam registros brutos. A validação e a ordenação permanecem no fluxo do CLI. A regressão foi de 800 testes com rede externa e MySQL bloqueados.
@@ -227,7 +229,9 @@ coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
 - [x] Revisar estaticamente o alcance dos bloqueios no JOIN com FOR UPDATE.
 - [x] Criar e testar o fluxo operacional de importação.
 - [x] Implementar e testar a renovação preventiva opcional do pool entre lotes confirmados.
-- [ ] Definir e testar o tratamento de falhas, reconexão e `COMMIT` incerto.
+- [x] Definir e testar a recuperação de desconexão na abertura da transação.
+- [ ] Avaliar retry durante processamento, deadlocks e lock wait timeouts.
+- [ ] Definir e testar a reconciliação de `COMMIT` incerto.
 
 ### Validações para reavaliar na estabilização
 
@@ -243,8 +247,8 @@ da validação da etapa atual.
 - [ ] Orquestrar importação de contêineres.
 - [ ] Orquestrar conteúdos dos contêineres.
 - [x] Implementar prévia, confirmação explícita e lotes de 100 registros no fluxo operacional.
-- [ ] Implementar até três tentativas por lote, conforme a política de recuperação definida.
-- [ ] Gerenciar recuperação de conexão com `engine.dispose()` quando apropriado.
+- [x] Limitar a recuperação na abertura a três tentativas totais por lote.
+- [x] Usar `engine.dispose()` na recuperação da abertura quando o SQLAlchemy não invalidou a conexão.
 - [x] Consolidar relatórios de importação.
 
 ## Regras de progresso
