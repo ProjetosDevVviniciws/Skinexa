@@ -7,8 +7,11 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
 import pytest
+from pymysql.err import IntegrityError as ErroIntegridadePyMySQL
+from pymysql.err import OperationalError as ErroOperacionalPyMySQL
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 
 from scripts import importar_colecoes_csgo_api as script
 from skinexa.integrations.catalogo.csgo_api_client import ErroCSGOAPI
@@ -277,7 +280,7 @@ def test_aplicacao_valida_uma_vez_e_preserva_ordem_canonica(ambiente, capsys, in
             validacao_colecoes, "normalizar_colecao_com_skin_ids_csgo_api", normalizador
         )
 
-        def aplicar(engine, lote):
+        def aplicar(engine, lote, *, informar_fase):
             assert normalizador.call_count == 201
             ambiente.entrada.assert_called_once()
             assert engine is ambiente.engine
@@ -324,7 +327,8 @@ def test_excecao_no_commit_interrompe_sem_retry_e_preserva_resumo(
 
     segredo = "mysql+pymysql://usuario-secreto:senha-secreta@mysql.exemplo/skinexa"
     contextos[1].__exit__.side_effect = OperationalError(
-        "COMMIT", None, RuntimeError(segredo)
+        "COMMIT", None, ErroOperacionalPyMySQL(2013, segredo),
+        connection_invalidated=True,
     )
     ambiente.engine.begin.side_effect = contextos
     associar = Mock(return_value=(1, 2, 1))
@@ -353,6 +357,7 @@ def test_excecao_no_commit_interrompe_sem_retry_e_preserva_resumo(
     assert "Lotes não tentados: 1" in saida.out
     assert "Lote 2/3 com resultado não confirmado" in saida.err
     assert "Reconcilie manualmente" in saida.err
+    assert "tentativa 1/3, commit ou encerramento" in saida.err
     log = saida.out + saida.err
     assert "rollback" not in log.lower()
     assert "usuario-secreto" not in log
@@ -472,3 +477,178 @@ def test_rejeita_intervalo_invalido_antes_de_consultar_api(ambiente, capsys, int
     assert "--renovar-pool" in capsys.readouterr().err
     ambiente.buscar.assert_not_called()
     ambiente.carregar_engine.assert_not_called()
+
+def criar_erro_mysql(codigo, *, invalidada=True):
+    """Cria uma exceção SQLAlchemy com código estruturado do PyMySQL."""
+    
+    return OperationalError(
+        None, None, ErroOperacionalPyMySQL(codigo, "senha-secreta"),
+        connection_invalidated=invalidada,
+    )
+
+@pytest.mark.parametrize(
+    ("codigo", "invalidada"),
+    [(2006, False), (2013, True)]
+)
+
+def test_recupera_desconexao_na_abertura_sem_repetir_lote_confirmado(
+    ambiente, monkeypatch, capsys, codigo, invalidada,
+):
+    """Repete a abertura do mesmo lote e soma apenas os resultados confirmados."""
+    
+    monkeypatch.setattr(script, "TAMANHO_LOTE", 1)
+    ambiente.buscar.return_value = criar_registros(2)
+    contextos = [MagicMock() for _ in range(3)]
+    contextos[1].__enter__.side_effect = criar_erro_mysql(codigo, invalidada=invalidada)
+    ambiente.engine.begin.side_effect = contextos
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+    associar = Mock(side_effect=[(1, 2, 0), (2, 4, 1)])
+    monkeypatch.setattr(importacao_colecoes, "associar_itens_colecao_catalogo", associar)
+    if not invalidada:
+        def recuperar_pool():
+            contextos[0].__exit__.assert_called_once_with(None, None, None)
+            contextos[1].__exit__.assert_not_called()
+            contextos[2].__enter__.assert_not_called()
+        ambiente.engine.dispose.side_effect = recuperar_pool
+
+    assert script.main(["--aplicar"]) == 0
+
+    chamadas = ambiente.persistir.call_args_list
+    assert len(chamadas) == 3
+    assert chamadas[1].args[1] is chamadas[2].args[1]
+    assert [c.args[1].id_externo for c in associar.call_args_list] == [
+        "collection-000", "collection-001"
+    ]
+    assert ambiente.engine.dispose.call_count == int(not invalidada)
+    ambiente.buscar.assert_called_once_with("collections")
+    saida = capsys.readouterr()
+    assert "Lotes confirmados: 2/2" in saida.out
+    assert "colecoes_processadas: 2" in saida.out
+    assert "relacionamentos_processados: 6" in saida.out
+    assert "skin_ids_sem_correspondencia: 1" in saida.out
+    assert f"Lote 2/2, tentativa 1/3: desconexão MySQL {codigo} na abertura." in saida.err
+    assert "senha-secreta" not in saida.err
+
+def test_esgota_tres_tentativas_totais_de_abertura(ambiente, capsys):
+    """Encerra após três aberturas malsucedidas e não renova o pool ao desistir."""
+    
+    ambiente.engine.begin.side_effect = criar_erro_mysql(2006, invalidada=False)
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+
+    assert script.main(["--aplicar"]) == 1
+
+    assert ambiente.engine.begin.call_count == 3
+    assert ambiente.engine.dispose.call_count == 2
+    saida = capsys.readouterr()
+    assert "tentativa 3/3" in saida.err
+    assert "limite de tentativas atingido" in saida.err
+    assert "Lotes confirmados: 0/1" in saida.out
+
+@pytest.mark.parametrize(
+    "erro",
+    [
+        criar_erro_mysql(1045, invalidada=False),
+        criar_erro_mysql(1205),
+        criar_erro_mysql(1213),
+        DBAPIError(None, None, ErroOperacionalPyMySQL("2013 senha-secreta")),
+        DBAPIError(None, None, RuntimeError(2013), connection_invalidated=True),
+        IntegrityError(None, None, ErroIntegridadePyMySQL(1062, "senha-secreta")),
+    ],
+)
+
+def test_falha_na_abertura_sem_codigo_e_driver_previstos_nao_repete(
+    ambiente, capsys, erro,
+):
+    """Recusa códigos e exceções fora da política, mesmo com invalidação."""
+    
+    ambiente.engine.begin.side_effect = erro
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+
+    assert script.main(["--aplicar"]) == 1
+
+    ambiente.engine.begin.assert_called_once_with()
+    ambiente.engine.dispose.assert_not_called()
+    saida = capsys.readouterr()
+    assert "falha na fase de abertura" in saida.err
+    assert "senha-secreta" not in saida.err
+
+def test_desconexao_sem_fase_identificada_nao_repete(ambiente, capsys):
+    """Mantém o resultado incerto quando o wrapper não informou uma fase."""
+    
+    ambiente.persistir.side_effect = criar_erro_mysql(2013)
+
+    assert script.main(["--aplicar"]) == 1
+
+    ambiente.persistir.assert_called_once()
+    ambiente.engine.dispose.assert_not_called()
+    assert "fase desconhecida" in capsys.readouterr().err
+
+@pytest.mark.parametrize(
+    "erro", 
+    [criar_erro_mysql(2013), ValueError("Conflito de coleção")]
+)
+
+def test_falha_durante_processamento_nao_repete_lote(
+    ambiente, monkeypatch, capsys, erro,
+):
+    """Verifica o rollback em SQLite de gravações do lote e a ausência de retry."""
+    
+    ambiente.buscar.return_value = criar_registros(2)
+    sqlite = create_engine("sqlite+pysqlite:///:memory:")
+    ambiente.engine.begin.side_effect = sqlite.begin
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+
+    def associar(conexao, colecao, skin_ids):
+        conexao.execute(
+            text("INSERT INTO colecoes (id) VALUES (:id)"),
+            {"id": colecao.id_externo},
+        )
+        if colecao.id_externo == "collection-001":
+            raise erro
+        return 1, 1, 0
+
+    monkeypatch.setattr(importacao_colecoes, "associar_itens_colecao_catalogo", associar)
+    try:
+        with sqlite.begin() as conexao:
+            conexao.execute(text("CREATE TABLE colecoes (id TEXT PRIMARY KEY)"))
+
+        assert script.main(["--aplicar"]) == 1
+
+        with sqlite.connect() as conexao:
+            assert conexao.execute(text("SELECT COUNT(*) FROM colecoes")).scalar_one() == 0
+    finally:
+        sqlite.dispose()
+
+    ambiente.engine.begin.assert_called_once_with()
+    ambiente.engine.dispose.assert_not_called()
+    saida = capsys.readouterr()
+    assert "falha na fase de processamento" in saida.err
+    assert "colecoes_processadas: 0" in saida.out
+
+def test_falha_na_recuperacao_do_pool_interrompe_antes_de_nova_tentativa(
+    ambiente, capsys,
+):
+    """Interrompe o retry se o descarte do pool falhar, sem divulgar a exceção."""
+    
+    ambiente.engine.begin.side_effect = criar_erro_mysql(2006, invalidada=False)
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+    ambiente.engine.dispose.side_effect = RuntimeError("senha-secreta")
+
+    assert script.main(["--aplicar", "--renovar-pool", "1"]) == 1
+
+    ambiente.engine.begin.assert_called_once_with()
+    ambiente.engine.dispose.assert_called_once_with()
+    saida = capsys.readouterr()
+    assert "falha na recuperação do pool" in saida.err
+    assert "senha-secreta" not in saida.err
+    assert "Lotes confirmados: 0/1" in saida.out
