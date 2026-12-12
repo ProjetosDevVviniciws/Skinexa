@@ -1,6 +1,7 @@
 """Orquestração da importação relacional de coleções da CSGO-API."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from enum import StrEnum
 
 from sqlalchemy.engine import Connection, Engine
 
@@ -9,6 +10,13 @@ from skinexa.services.catalogo.associacoes_itens_colecoes import (
 )
 
 from skinexa.services.catalogo.validacao_colecoes import ColecaoPreparada
+
+class FaseImportacaoLote(StrEnum):
+    """Fases observáveis do wrapper transacional."""
+
+    ABERTURA = "abertura"
+    PROCESSAMENTO = "processamento"
+    COMMIT = "commit ou encerramento"
 
 def _persistir_lote_colecoes_preparadas(
     conexao: Connection,
@@ -71,11 +79,24 @@ def _persistir_lote_colecoes_preparadas(
 def importar_lote_colecoes_preparadas_csgo_api_transacional(
     engine: Engine,
     colecoes: Sequence[ColecaoPreparada],
+    *,
+    informar_fase: Callable[[FaseImportacaoLote], None] | None = None,
 ) -> dict[str, int]:
     """Grava em uma transação um lote já validado e ordenado globalmente.
 
     A camada operacional deve preparar o conjunto completo antes de
     dividi-lo. O resumo só é devolvido após o commit do lote.
+    O observador opcional recebe a fase antes de cada transição.
     """
+    if informar_fase is not None:
+        informar_fase(FaseImportacaoLote.ABERTURA)
+
     with engine.begin() as conexao:
-        return _persistir_lote_colecoes_preparadas(conexao, colecoes)
+        if informar_fase is not None:
+            informar_fase(FaseImportacaoLote.PROCESSAMENTO)
+
+        resumo = _persistir_lote_colecoes_preparadas(conexao, colecoes)
+        if informar_fase is not None:
+            informar_fase(FaseImportacaoLote.COMMIT)
+
+    return resumo
