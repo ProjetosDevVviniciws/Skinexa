@@ -5,13 +5,17 @@ import re
 import sys
 from collections.abc import Sequence
 
+from pymysql.constants.CR import CR_SERVER_GONE_ERROR, CR_SERVER_LOST
+from pymysql.err import OperationalError as ErroOperacionalPyMySQL
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import DBAPIError
 
 from skinexa.integrations.catalogo.csgo_api_client import (
     ErroCSGOAPI,
     buscar_itens_csgo_api,
 )
 from skinexa.services.catalogo.importacao_colecoes import (
+    FaseImportacaoLote,
     importar_lote_colecoes_preparadas_csgo_api_transacional,
 )
 from skinexa.services.catalogo.validacao_colecoes import (
@@ -21,6 +25,7 @@ from skinexa.services.catalogo.validacao_colecoes import (
 
 TAMANHO_LOTE = 100
 INTERVALO_RENOVACAO_POOL = 10
+MAXIMO_TENTATIVAS_POR_LOTE = 3
 
 def _intervalo_positivo(valor: str) -> int:
     """Aceita somente intervalos positivos de renovação do pool."""
@@ -58,6 +63,79 @@ def _identificar_destino(engine: Engine) -> tuple[str, int, str]:
 
     return host, porta, banco
 
+def _identificar_desconexao(erro: BaseException) -> tuple[int, bool] | None:
+    """Identifica desconexões previstas pelo código estruturado do PyMySQL."""
+    if not isinstance(erro, DBAPIError):
+        return None
+    origem = erro.orig
+    if not isinstance(origem, ErroOperacionalPyMySQL) or not origem.args:
+        return None
+    codigo = origem.args[0]
+    if type(codigo) is int and codigo in (CR_SERVER_GONE_ERROR, CR_SERVER_LOST):
+        return codigo, erro.connection_invalidated
+    return None
+
+def _persistir_lote_com_recuperacao(
+    engine: Engine,
+    lote: Sequence[ColecaoPreparada],
+    numero_lote: int,
+    total_lotes: int,
+) -> dict[str, int] | None:
+    """Repete o lote somente quando a desconexão precedeu o processamento."""
+    fase: FaseImportacaoLote | None = None
+
+    def informar_fase(nova_fase: FaseImportacaoLote) -> None:
+        nonlocal fase
+        fase = nova_fase
+
+    for tentativa in range(1, MAXIMO_TENTATIVAS_POR_LOTE + 1):
+        fase = None
+        prefixo = f"Lote {numero_lote}/{total_lotes}"
+        progresso = f"tentativa {tentativa}/{MAXIMO_TENTATIVAS_POR_LOTE}"
+        try:
+            return importar_lote_colecoes_preparadas_csgo_api_transacional(
+                engine, lote, informar_fase=informar_fase
+            )
+        except (Exception, KeyboardInterrupt) as erro:
+            desconexao = _identificar_desconexao(erro)
+            if fase is not FaseImportacaoLote.ABERTURA or desconexao is None:
+                if fase is None or fase is FaseImportacaoLote.COMMIT:
+                    motivo = fase.value if fase is not None else "fase desconhecida"
+                    print(
+                        f"{prefixo} com resultado não confirmado ({progresso}, {motivo}). "
+                        "Reconcilie manualmente o estado antes de uma nova tentativa.",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        f"{prefixo}, {progresso}: falha na fase de {fase.value}, "
+                        "sem repetição automática.",
+                        file=sys.stderr,
+                    )
+                return None
+
+            codigo, conexao_invalidada = desconexao
+            print(
+                f"{prefixo}, {progresso}: desconexão MySQL {codigo} na abertura.",
+                file=sys.stderr,
+            )
+            if tentativa == MAXIMO_TENTATIVAS_POR_LOTE:
+                print(f"{prefixo}: limite de tentativas atingido.", file=sys.stderr)
+                return None
+
+            # O checkout seguinte já descarta conexões invalidadas pelo SQLAlchemy.
+            if not conexao_invalidada:
+                try:
+                    engine.dispose()
+                except (Exception, KeyboardInterrupt):
+                    print(
+                        f"{prefixo}, {progresso}: falha na recuperação do pool.",
+                        file=sys.stderr,
+                    )
+                    return None
+
+    return None
+
 def _persistir_lotes(
     engine: Engine,
     colecoes: Sequence[ColecaoPreparada],
@@ -77,13 +155,12 @@ def _persistir_lotes(
 
     for inicio in range(0, len(colecoes), TAMANHO_LOTE):
         lote = colecoes[inicio : inicio + TAMANHO_LOTE]
-        try:
-            resultado = importar_lote_colecoes_preparadas_csgo_api_transacional(
-                engine, lote
-            )
-        except (Exception, KeyboardInterrupt):
-            # A exceção pode ter ocorrido durante a confirmação do commit.
-            lote_sem_confirmacao = lotes_confirmados + 1
+        numero_lote = lotes_confirmados + 1
+        resultado = _persistir_lote_com_recuperacao(
+            engine, lote, numero_lote, total_lotes
+        )
+        if resultado is None:
+            lote_sem_confirmacao = numero_lote
             break
 
         for campo in resumo:
@@ -107,12 +184,6 @@ def _persistir_lotes(
     print("Relacionamentos processados incluem vínculos já existentes.")
 
     if lote_sem_confirmacao is not None:
-        print(
-            f"Lote {lote_sem_confirmacao}/{total_lotes} com resultado não confirmado. "
-            "A importação foi interrompida. Reconcilie manualmente o estado "
-            "antes de uma nova tentativa.",
-            file=sys.stderr,
-        )
         print(f"Lotes não tentados: {total_lotes - lote_sem_confirmacao}")
         return 1
 
