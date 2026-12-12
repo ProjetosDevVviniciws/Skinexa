@@ -128,7 +128,9 @@ os deadlocks ou os tempos de execução em carga.
 
 Status: Aceita. O importador relacional e o wrapper transacional para
 lotes preparados estão implementados e cobertos por testes automatizados.
-A recuperação de conexão e a reconciliação de `COMMIT` incerto seguem pendentes.
+A recuperação de desconexões na abertura da transação foi implementada
+na Tarefa 008B. A reconciliação de `COMMIT` incerto segue pendente
+na Tarefa 008C.
 
 ### Decisão
 
@@ -144,10 +146,14 @@ operações do lote.
 
 - O wrapper confirma o lote ao sair com sucesso e inicia rollback se uma exceção interromper o processamento.
 - Lotes anteriores não são revertidos por falhas posteriores.
-- O script interrompe a execução no primeiro lote sem confirmação e
-  inclui no relatório apenas os lotes confirmados. A política de novas
-  tentativas pertence à camada operacional e está pendente na Tarefa 008.
-- A política de novas tentativas precisa considerar a idempotência lógica e reconciliar o estado antes de repetir um lote cujo `COMMIT` teve resultado incerto.
+- A camada operacional permite até três tentativas totais por lote para
+  os códigos 2006 e 2013 do PyMySQL na abertura da transação. Usa
+  `engine.dispose()` antes de repetir quando o SQLAlchemy não sinaliza
+  a invalidação da conexão.
+- Falhas durante o processamento, o encerramento para `COMMIT` ou em
+  fase desconhecida interrompem a execução. O relatório inclui apenas
+  os lotes confirmados. Um `COMMIT` incerto exige reconciliação manual
+  antes de repetir o lote.
 
 ---
 
