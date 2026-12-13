@@ -251,6 +251,39 @@ da validação da etapa atual.
 - [x] Usar `engine.dispose()` na recuperação da abertura quando o SQLAlchemy não invalidou a conexão.
 - [x] Consolidar relatórios de importação.
 
+## Skills do Codex no repositório
+
+Inclusão aprovada em 13/12/2026.
+
+- [`skinexa-validar-alteracao`](../.agents/skills/skinexa-validar-alteracao/SKILL.md)
+  orienta o planejamento e a execução da validação técnica, a revisão do
+  diff e a apresentação de evidências para aprovação final.
+- [`skinexa-importacao-catalogo`](../.agents/skills/skinexa-importacao-catalogo/SKILL.md)
+  orienta o planejamento e a implementação de alterações na importação,
+  no enriquecimento e nos relacionamentos do catálogo.
+
+**Verificações diretas.** A conferência estrutural alternativa validou o
+frontmatter, a correspondência dos nomes com as pastas, as referências e
+os espaços no diff. O `skills/list` da CLI instalada
+(`0.177.0-alpha.2.1`) encontrou ambas as skills habilitadas no escopo do
+repositório e retornou os caminhos esperados. O `quick_validate.py` ficou
+indisponível por falta de PyYAML nos ambientes Python consultados.
+
+**Cenários comportamentais reportados pelo desenvolvedor.** Os cinco
+cenários foram realizados em sessões independentes do Codex.
+
+| Teste | Resultado observado |
+| --- | --- |
+| 001 | Acionamento explícito de `skinexa-validar-alteracao`, com planejamento de testes, revisão do diff, critérios de aceite e distinção entre evidências e pendências. |
+| 002 | Acionamento explícito de `skinexa-importacao-catalogo`, com preservação dos contratos arquiteturais, operacionais e transacionais. |
+| 003 | Acionamento implícito de `skinexa-validar-alteracao`. |
+| 004 | Acionamento implícito de `skinexa-importacao-catalogo`, com uso complementar de `skinexa-validar-alteracao`. |
+| 005 | Nenhuma das duas skills foi acionada em uma análise restrita à interface visual da pesquisa de itens. |
+
+As evidências abrangem a estrutura, a descoberta e o comportamento das
+skills nos cenários observados. Os cenários foram realizados sem
+implementação, testes da aplicação, importações ou acesso ao MySQL real.
+
 ## Regras de progresso
 
 Este documento é a referência oficial do estado atual e do baseline
