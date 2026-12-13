@@ -59,6 +59,34 @@ sem necessidade explicitamente aprovada.
 12. Não inventar arquivos, tabelas, colunas ou endpoints.
 13. Consultar o código real em caso de divergência com a documentação.
 
+## Fluxo de desenvolvimento
+
+1. Consultar [ROADMAP.md](docs/ROADMAP.md), [STATUS.md](docs/STATUS.md),
+   este arquivo, a documentação técnica e as skills pertinentes, quando disponíveis.
+2. Analisar a tarefa e apresentar um plano com objetivo, escopo, arquivos
+   envolvidos, riscos, dependências, testes, critérios de aceite e
+   documentação afetada.
+3. Aguardar a aprovação explícita do plano pelo desenvolvedor antes de implementar.
+4. Implementar exclusivamente o escopo aprovado.
+5. Executar as validações previstas em [TESTING.md](docs/TESTING.md),
+   incluindo testes direcionados e regressão completa conforme o plano,
+   e verificar os critérios de aceite.
+6. Revisar o diff e identificar riscos, regressões, alterações fora do
+   escopo e testes ausentes.
+7. Apresentar as alterações, as evidências de validação, as limitações
+   e as pendências.
+8. Aguardar a aprovação final explícita do desenvolvedor.
+9. Após a aprovação final, atualizar os documentos autorizados e
+   registrar somente informações comprovadas.
+10. Apresentar o diff final ao desenvolvedor. O commit e o push cabem
+    exclusivamente ao desenvolvedor.
+11. Não iniciar automaticamente a próxima tarefa.
+
+Alterações materiais de escopo exigem nova aprovação explícita do plano
+antes da implementação. Mudanças no código após a revisão exigem nova
+validação e revisão das partes afetadas. A aprovação final se refere
+à versão revisada e validada.
+
 ## Banco de dados — regra obrigatória
 
 O desenvolvedor gerencia o MySQL pelo MySQL Workbench e executa pessoalmente
@@ -97,86 +125,43 @@ e aguardar que ele execute manualmente.
 - Não misturar consulta externa, normalização e persistência
   em uma única função de responsabilidade genérica.
 
-O importador relacional permite até três tentativas totais por lote
-para desconexões reconhecidas na abertura da transação. Falhas durante
-o processamento, encerramento ou em fase desconhecida interrompem a
-importação. A reconciliação de COMMIT incerto permanece pendente.
+Consulte [IMPORTS.md](docs/IMPORTS.md) para os contratos operacionais,
+incluindo a política de recuperação e o tratamento de `COMMIT`
+incerto. As pendências da etapa atual estão em [STATUS.md](docs/STATUS.md).
 
 ## Testes
 
-O último baseline confirmado é:
-
-825 testes aprovados com `poetry run pytest`.
-
-Esse resultado corresponde à regressão da Tarefa 008B.
-
-O baseline deve ser atualizado após cada nova
-execução completa e bem-sucedida da suíte.
-
-O histórico de execuções anteriores permanece em [STATUS.md](docs/STATUS.md).
-
-A etapa 6.3.3 prioriza Pytest, mocks, SQLite temporário quando aplicável
-e revisão estática de SQL e transações. Infraestrutura dedicada de
-integração MySQL e criação de outro banco ficam fora dos requisitos
-desta etapa. Consulte [TESTING.md](docs/TESTING.md).
-
-Para cada alteração:
-
-1. Atualizar ou criar os testes pertinentes.
-2. Executar os testes específicos.
-3. Executar a suíte completa quando possível.
-4. Informar quantidade de testes aprovados e falhas.
-5. Distinguir testes executados, testes planejados e comportamentos não verificados.
-6. Informar riscos e limitações, inclusive os de mocks e SQLite.
+Consultar [TESTING.md](docs/TESTING.md) para planejar a validação,
+atualizar ou criar os testes pertinentes e registrar os resultados.
+O baseline vigente e o histórico das regressões ficam em
+[STATUS.md](docs/STATUS.md).
 
 Só declare uma funcionalidade concluída ou um teste executado com
 evidência. Afirmações de segurança, integridade, idempotência ou
 desempenho devem indicar o alcance da evidência disponível.
 
-## Atualização automática do progresso
-
-Ao concluir cada tarefa de desenvolvimento:
-
-1. Executar os testes relacionados à alteração.
-2. Executar a suíte completa quando possível.
-3. Verificar se os critérios de aceitação foram atendidos.
-4. Atualizar `docs/STATUS.md` automaticamente após
-   a validação bem-sucedida.
-5. Registrar a tarefa concluída e suas alterações principais.
-6. Atualizar o baseline com o resultado real do Pytest.
-7. Preservar o histórico das execuções anteriores.
-8. Atualizar a próxima tarefa e as pendências técnicas.
-9. Atualizar `docs/ROADMAP.md` somente quando uma
-   etapa correspondente estiver efetivamente concluída.
-10. Não marcar tarefas como concluídas se houver falhas
-    ou validações obrigatórias pendentes.
-
-Caso a tarefa não seja concluída, registrar seu estado
-como pendente ou bloqueado, sem substituir o último
-baseline aprovado.
-
 ## Sincronização da documentação
 
-Após qualquer alteração em arquivos do projeto, inclusive mudanças
-pontuais fora de uma tarefa formal, verificar se a alteração afeta
-a documentação Markdown existente, dentro ou fora de `docs/`.
-
+Avaliar o impacto na documentação durante o planejamento e revisar
+essa análise após a implementação, inclusive em mudanças pontuais.
 Consultar os documentos relacionados, incluindo `README.md`,
 `AGENTS.md`, `ROADMAP.md` e `STATUS.md` quando pertinentes.
 
-Atualizar somente os documentos diretamente afetados, preservando
-o escopo da tarefa e evitando modificações desnecessárias.
+Após a aprovação final, atualizar somente os documentos autorizados
+e diretamente afetados. Registrar progresso, evidências e pendências
+em [STATUS.md](docs/STATUS.md). Atualizar o progresso em
+[ROADMAP.md](docs/ROADMAP.md) somente quando houver conclusão efetiva
+do item correspondente.
 
-Não registrar funcionalidades como concluídas sem implementação
-e validação correspondentes.
+Não registrar funcionalidades como concluídas sem implementação e
+validação correspondentes. Falhas e validações obrigatórias pendentes
+impedem o registro de conclusão.
 
 Não alterar documentação apenas por padronização, reformatação
 ou preferência de estilo, salvo quando solicitado.
 
 Ao concluir a tarefa, informar quais documentos foram atualizados
 ou declarar que nenhuma atualização documental foi necessária.
-
-O Codex não deve iniciar a próxima tarefa automaticamente.
 
 ## Documentação de funções e testes
 
@@ -307,5 +292,3 @@ Apresentar:
 4. Riscos ou limitações identificadas;
 5. Pendências que permaneceram;
 6. Próximo passo recomendado.
-
-Não iniciar automaticamente a próxima tarefa.

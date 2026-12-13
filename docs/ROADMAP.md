@@ -252,9 +252,9 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [x] Enriquecimento inicial das coleções
 - [x] Diagnóstico das fontes e categorias
 - [x] Modelagem relacional
-- [ ] Integração e normalização — **parcialmente implementadas**. Restam a orquestração dos agrupamentos e a validação do fluxo operacional
+- [ ] Integração e normalização — **parcialmente implementadas**. O fluxo operacional de coleções foi implementado e testado. Restam a orquestração dos demais agrupamentos e as verificações de encerramento da etapa
 - [ ] Enriquecimento de outros agrupamentos
-- [ ] Testes e validação — **testes unitários e do wrapper disponíveis**. Os testes do fluxo operacional ainda estão pendentes
+- [ ] Testes e validação — **testes unitários, do wrapper e do fluxo operacional de coleções disponíveis**. Restam verificações operacionais complementares e a validação empírica no InnoDB, adiada para reavaliação na estabilização
 
 ##### 6.3.3.1 Diagnóstico e modelagem relacional
 
@@ -998,8 +998,12 @@ Corresponde a **[ ] Push notifications**.
 >
 > **Legenda:** `[x]` concluído conforme o progresso registrado; `[ ]` pendente. Etapas parcialmente concluídas mantêm seus subitens individuais. A execução de testes unitários não implica validação de concorrência ou idempotência no MySQL real.
 
+Seguir o [fluxo de desenvolvimento](../AGENTS.md#fluxo-de-desenvolvimento).
+Registrar progresso após a aprovação final explícita do desenvolvedor,
+com base em conclusões comprovadas.
+
 1. Preservar os checks históricos fornecidos pelo projeto; não desmarcar conquistas validadas.
-2. Marcar `[x]` apenas após implementação e validação pertinentes ao item.
+2. Marcar `[x]` apenas após implementação, validação pertinente ao item e aprovação final.
 3. Distinguir testes unitários de integração real, performance medida e garantias de concorrência.
 4. Atualizar o resultado da regressão somente com a saída efetiva de `poetry run pytest`.
 5. Não executar comandos SQL reais por meio do Codex; a execução fica com o usuário.

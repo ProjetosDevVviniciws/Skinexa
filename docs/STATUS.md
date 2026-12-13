@@ -253,9 +253,22 @@ da validação da etapa atual.
 
 ## Regras de progresso
 
-- Atualizar este documento após tarefas efetivamente validadas.
-- Preservar evidências de testes e comandos executados.
-- Não marcar testes reais do MySQL como concluídos com base apenas em mocks.
+Este documento é a referência oficial do estado atual e do baseline
+de testes. Seguir o [fluxo de desenvolvimento](../AGENTS.md#fluxo-de-desenvolvimento).
+
+- Registrar o progresso das tarefas após a validação correspondente e
+  a aprovação final explícita do desenvolvedor. Atualizar a indicação
+  da próxima tarefa quando a conclusão aprovada justificar a mudança.
+- Registrar novo baseline somente após uma regressão completa e
+  bem-sucedida e a aprovação final. Preservar o histórico, os comandos
+  executados e as evidências anteriores.
+- Informar pendências e bloqueios na apresentação da tarefa. Registrar
+  seu estado quando a atualização documental for autorizada, sem
+  substituir o último baseline aprovado. Falhas e validações obrigatórias
+  pendentes impedem o registro de conclusão.
+- Não marcar testes reais do MySQL como concluídos com base em mocks
+  ou SQLite.
 - Não avançar automaticamente para uma nova etapa.
-- Manter `docs/ROADMAP.md` sincronizado com conclusões confirmadas.
+- Manter [ROADMAP.md](ROADMAP.md) sincronizado com conclusões confirmadas
+  e aprovadas.
 - Respeitar a regra de que operações SQL reais são realizadas pelo usuário.

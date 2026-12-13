@@ -7,8 +7,9 @@ Pytest, executado pelo Poetry.
 ## Baseline
 
 O baseline vigente e o histórico das regressões estão em
-[STATUS.md](STATUS.md#baseline-de-testes). A quantidade de casos
-aprovados é registrada após uma execução completa e bem-sucedida.
+[STATUS.md](STATUS.md#baseline-de-testes). Registrar novo baseline
+após uma execução completa e bem-sucedida e a aprovação final do
+desenvolvedor, conforme o [fluxo de desenvolvimento](../AGENTS.md#fluxo-de-desenvolvimento).
 O resultado indica o que foi exercitado pela suíte e não mede cobertura
 nem comprova comportamento em produção.
 
@@ -51,15 +52,35 @@ Consultar a árvore real antes de criar novos módulos.
 
 ## Padrão de desenvolvimento
 
-Para cada tarefa:
+O [fluxo de desenvolvimento](../AGENTS.md#fluxo-de-desenvolvimento)
+define as aprovações e o momento da atualização documental.
 
-1. Compreender o contrato existente.
-2. Implementar a menor mudança necessária.
-3. Criar ou adaptar testes correspondentes.
-4. Executar os testes específicos.
-5. Executar a regressão completa.
-6. Informar resultados.
-7. Atualizar [STATUS.md](STATUS.md) quando validado.
+1. Planejar a validação conforme o contrato existente e os critérios de aceite.
+2. Criar ou adaptar os testes pertinentes à alteração. Após a implementação,
+   executar os testes direcionados e a regressão completa quando aplicáveis.
+   Comunicar qualquer impedimento à regressão completa e indicar seu impacto
+   no aceite.
+3. Revisar o diff para identificar riscos, regressões, alterações fora
+   do escopo e testes ausentes.
+4. Após correções, reexecutar as verificações afetadas e revisar
+   novamente as partes alteradas.
+5. Apresentar os comandos executados, os resultados, as falhas, as
+   limitações e as verificações pendentes para a aprovação final.
+
+### Alcance das evidências
+
+- **Testes locais:** registrar o comando, a revisão avaliada e, para
+  o Pytest, os totais de casos aprovados e falhas.
+- **Mocks e SQLite:** indicar os contratos simulados e quais fronteiras
+  transacionais foram exercitadas. Testes simulados não valem como
+  evidência de validação no MySQL real.
+- **Validação manual no MySQL/InnoDB:** registrar somente as verificações
+  efetivamente realizadas conforme a [política do banco](DATABASE.md),
+  com o ambiente e os limites da evidência.
+- **CI:** incluir as verificações aplicáveis se houver configuração
+  confirmada. Associar cada resultado à revisão validada. Informar se
+  o CI não estiver configurado ou se o resultado estiver pendente.
+  Se depender do push do desenvolvedor, registrar o resultado após a execução.
 
 ## Testes unitários
 
