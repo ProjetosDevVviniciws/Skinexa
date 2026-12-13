@@ -3,6 +3,25 @@ from typing import Any
 from sqlalchemy import text, bindparam
 from sqlalchemy.engine import Connection
 
+def obter_vinculos_por_itens(
+    conexao: Connection, itens: set[int]
+) -> set[tuple[int, int, str]]:
+    """Lê os vínculos das variantes na visão consistente do chamador."""
+    if not itens:
+        return set()
+
+    consulta = text(
+        """
+        SELECT item_catalogo_id, colecao_catalogo_id, fonte_relacao
+        FROM itens_colecoes_catalogo
+        WHERE item_catalogo_id IN :itens
+        """
+    ).bindparams(bindparam("itens", expanding=True))
+    return {
+        (linha.item_catalogo_id, linha.colecao_catalogo_id, linha.fonte_relacao)
+        for linha in conexao.execute(consulta, {"itens": sorted(itens)})
+    }
+
 def inserir_ou_preservar_relacao_item_colecao(
     conexao: Connection,
     *,
