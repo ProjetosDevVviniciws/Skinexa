@@ -1119,6 +1119,18 @@ def resolver_itens_catalogo_por_skin_ids_com_bloqueio(
 
     O chamador controla a transação que mantém os bloqueios.
     """
+    return resolver_variantes_por_skin_ids(
+        conexao, skin_ids, app_id=app_id, bloquear=True
+    )
+
+def resolver_variantes_por_skin_ids(
+    conexao: Connection,
+    skin_ids: set[str],
+    *,
+    app_id: int = 730,
+    bloquear: bool = False,
+) -> dict[str, list[int]]:
+    """Retorna as variantes comerciais, com bloqueio opcional."""
 
     if (
         not isinstance(app_id, int)
@@ -1174,8 +1186,8 @@ def resolver_itens_catalogo_por_skin_ids_com_bloqueio(
         ORDER BY
             i.id ASC
 
-        FOR UPDATE
         """
+        + ("FOR UPDATE" if bloquear else "")
     ).bindparams(
         bindparam(
             "skin_ids",
