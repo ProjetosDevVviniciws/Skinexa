@@ -357,8 +357,8 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 - [x] Implementar até **3 tentativas totais por lote** para desconexões MySQL 2006 e 2013 do PyMySQL na abertura da transação (Tarefa 008B).
 - [x] Usar `engine.dispose()` antes de repetir a abertura quando o SQLAlchemy não sinalizar a invalidação da conexão (Tarefa 008B).
 - [x] Renovar opcionalmente o pool com `engine.dispose()` entre lotes confirmados, após o commit e somente se houver outro lote. O intervalo é configurável e o padrão ao habilitar é de 10 lotes (Tarefa 008A).
-- [ ] Implementar a reconciliação de `COMMIT` incerto (Tarefa 008C).
-- [x] Consolidar métricas de coleções, relacionamentos e `skin_ids` sem correspondência apenas para lotes confirmados
+- [x] Implementar a reconciliação de `COMMIT` incerto (Tarefa 008C). Regressão final com 844 testes aprovados. A validação empírica no MySQL/InnoDB segue pendente.
+- [x] Consolidar métricas de coleções, relacionamentos e `skin_ids` sem correspondência apenas para lotes confirmados por `COMMIT` ou reconciliados pelo estado persistido
 - [x] Testar prévia, confirmação, divisão em lotes e interrupção após falha
 - [x] Testar a recuperação na abertura e a interrupção sem nova tentativa quando o `COMMIT` estiver incerto (Tarefa 008B).
 - [ ] Planejar scripts operacionais dos demais agrupamentos com os mesmos controles de execução
