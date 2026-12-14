@@ -52,8 +52,10 @@ criação de sockets IPv4, IPv6 e Unix seja recusada com `EPERM` no processo
 da verificação e em um subprocesso. Isso cobre as conexões de rede e por
 socket Unix usadas pelo PyMySQL.
 
-As evidências locais e as verificações remotas pendentes estão registradas
-em [STATUS.md](STATUS.md#integração-contínua).
+No fluxo de desenvolvimento, o resultado do job `Testes` integra a
+revisão do pull request para `main`. Após o merge, o resultado do push
+confirma a execução da suíte na revisão integrada. O histórico da
+validação inicial está em [STATUS.md](STATUS.md#integração-contínua).
 
 ## Organização
 
@@ -99,10 +101,10 @@ define as aprovações e o momento da atualização documental.
 - **Validação manual no MySQL/InnoDB:** registrar somente as verificações
   efetivamente realizadas conforme a [política do banco](DATABASE.md),
   com o ambiente e os limites da evidência.
-- **CI:** incluir as verificações aplicáveis se houver configuração
-  confirmada. Associar cada resultado à revisão validada. Informar se
-  o CI não estiver configurado ou se o resultado estiver pendente.
-  Se depender do push do desenvolvedor, registrar o resultado após a execução.
+- **CI:** associar o resultado ao evento, à execução e à revisão
+  validada. Registrar a duração total do job e, quando constarem dos
+  logs, a contagem e o tempo do Pytest. Indicar as verificações
+  pendentes até obter o resultado da execução correspondente.
 
 ## Testes unitários
 
