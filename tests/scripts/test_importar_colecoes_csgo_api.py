@@ -4,7 +4,7 @@ import sys
 from contextlib import contextmanager
 from copy import deepcopy
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, call
 
 import pytest
 from pymysql.err import IntegrityError as ErroIntegridadePyMySQL
@@ -12,6 +12,7 @@ from pymysql.err import OperationalError as ErroOperacionalPyMySQL
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
+from sqlalchemy.pool import NullPool
 
 from scripts import importar_colecoes_csgo_api as script
 from skinexa.integrations.catalogo.csgo_api_client import ErroCSGOAPI
@@ -54,6 +55,7 @@ def ambiente(monkeypatch):
             "skin_ids_sem_correspondencia": 0,
         },
     )
+    monkeypatch.setattr(importacao_colecoes, "ler_estado_lote_colecoes", Mock(return_value=None))
     monkeypatch.setattr(script, "buscar_itens_csgo_api", buscar)
     monkeypatch.setattr(script, "_carregar_engine", carregar_engine)
     monkeypatch.setattr(
@@ -280,7 +282,7 @@ def test_aplicacao_valida_uma_vez_e_preserva_ordem_canonica(ambiente, capsys, in
             validacao_colecoes, "normalizar_colecao_com_skin_ids_csgo_api", normalizador
         )
 
-        def aplicar(engine, lote, *, informar_fase):
+        def aplicar(engine, lote, *, informar_fase, informar_estado):
             assert normalizador.call_count == 201
             ambiente.entrada.assert_called_once()
             assert engine is ambiente.engine
@@ -304,7 +306,7 @@ def test_aplicacao_valida_uma_vez_e_preserva_ordem_canonica(ambiente, capsys, in
     assert normalizador.call_count == 201
     assert registros == original
     saida = capsys.readouterr()
-    assert "Lotes confirmados: 3/3" in saida.out
+    assert "Lotes confirmados por COMMIT: 3/3" in saida.out
     assert "colecoes_processadas: 201" in saida.out
     assert "relacionamentos_processados: 402" in saida.out
     assert "skin_ids_sem_correspondencia: 3" in saida.out
@@ -326,7 +328,7 @@ def test_excecao_no_commit_interrompe_sem_retry_e_preserva_resumo(
         contexto.__exit__.return_value = False
 
     segredo = "mysql+pymysql://usuario-secreto:senha-secreta@mysql.exemplo/skinexa"
-    contextos[1].__exit__.side_effect = OperationalError(
+    conexoes[1].commit.side_effect = OperationalError(
         "COMMIT", None, ErroOperacionalPyMySQL(2013, segredo),
         connection_invalidated=True,
     )
@@ -346,18 +348,18 @@ def test_excecao_no_commit_interrompe_sem_retry_e_preserva_resumo(
     assert [chamada.args[0] for chamada in associar.call_args_list] == (
         [conexoes[0]] * 100 + [conexoes[1]] * 100
     )
-    for contexto in contextos:
-        contexto.__exit__.assert_called_once_with(None, None, None)
+    contextos[0].__exit__.assert_called_once_with(None, None, None)
+    assert contextos[1].__exit__.call_args.args[0] is importacao_colecoes.ErroCommitLote
 
     saida = capsys.readouterr()
-    assert "Lotes confirmados: 1/3" in saida.out
+    assert "Lotes confirmados por COMMIT: 1/3" in saida.out
     assert "colecoes_processadas: 100" in saida.out
     assert "relacionamentos_processados: 200" in saida.out
     assert "skin_ids_sem_correspondencia: 100" in saida.out
     assert "Lotes não tentados: 1" in saida.out
     assert "Lote 2/3 com resultado não confirmado" in saida.err
     assert "Reconcilie manualmente" in saida.err
-    assert "tentativa 1/3, commit ou encerramento" in saida.err
+    assert "tentativa 1/3, commit" in saida.err
     log = saida.out + saida.err
     assert "rollback" not in log.lower()
     assert "usuario-secreto" not in log
@@ -431,7 +433,7 @@ def test_renova_pool_somente_entre_lotes_confirmados(
     assert ambiente.engine.dispose.call_count == len(renovacoes)
     assert ambiente.engine.begin.call_count == total_lotes
     saida = capsys.readouterr()
-    assert f"Lotes confirmados: {total_lotes}/{total_lotes}" in saida.out
+    assert f"Lotes confirmados por COMMIT: {total_lotes}/{total_lotes}" in saida.out
     assert f"colecoes_processadas: {total_lotes}" in saida.out
     assert f"relacionamentos_processados: {2 * total_lotes}" in saida.out
     assert f"skin_ids_sem_correspondencia: {total_lotes}" in saida.out
@@ -453,7 +455,7 @@ def test_falha_na_renovacao_interrompe_e_preserva_lotes_confirmados(ambiente, ca
     ambiente.engine.dispose.assert_called_once_with()
     ambiente.persistir.assert_called_once()
     saida = capsys.readouterr()
-    assert "Lotes confirmados: 1/3" in saida.out
+    assert "Lotes confirmados por COMMIT: 1/3" in saida.out
     assert "Lotes não tentados: 2" in saida.out
     assert "colecoes_processadas: 100" in saida.out
     assert "relacionamentos_processados: 120" in saida.out
@@ -485,6 +487,273 @@ def criar_erro_mysql(codigo, *, invalidada=True):
         None, None, ErroOperacionalPyMySQL(codigo, "senha-secreta"),
         connection_invalidated=invalidada,
     )
+
+@pytest.mark.parametrize(
+    ("codigo", "invalidada", "leitura", "reconciliado"),
+    [
+        (2006, False, "igual", True),
+        (2013, True, "igual", True),
+        (2013, True, "divergente", False),
+        (2013, True, "falha", False),
+        (2006, False, "falha_pool", False),
+        (2013, True, "falha_fechamento", False),
+        (1213, True, "igual", False),
+        (1213, True, "falha_fechamento", False),
+        ("1213", True, "igual", False),
+        (1205, True, "igual", False),
+    ],
+)
+
+def test_reconcilia_apenas_desconexao_no_commit(
+    ambiente, monkeypatch, capsys, codigo, invalidada, leitura, reconciliado,
+):
+    """Confere o estado em outra conexão e contabiliza o lote uma única vez."""
+    
+    monkeypatch.setattr(script, "TAMANHO_LOTE", 1)
+    ambiente.buscar.return_value = criar_registros(3)
+    contextos = [MagicMock() for _ in range(3)]
+    ambiente.engine.begin.side_effect = contextos
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+    monkeypatch.setattr(
+        importacao_colecoes, "associar_itens_colecao_catalogo",
+        Mock(return_value=(1, 2, 0)),
+    )
+    estado = importacao_colecoes.EstadoLoteColecoes({}, {}, set())
+    importacao_colecoes.ler_estado_lote_colecoes.return_value = estado
+    escrita = contextos[1].__enter__.return_value
+    escrita.commit.side_effect = criar_erro_mysql(codigo, invalidada=invalidada)
+    if leitura == "falha_pool":
+        ambiente.engine.dispose.side_effect = RuntimeError("senha-secreta")
+    if leitura == "falha_fechamento":
+        contextos[1].__exit__.side_effect = criar_erro_mysql(2013)
+    ambiente.engine.connect.return_value = MagicMock()
+    conexao_leitura = ambiente.engine.connect.return_value.__enter__.return_value
+    ordem = Mock()
+    ordem.attach_mock(contextos[1].__exit__, "liberar_escrita")
+    ordem.attach_mock(ambiente.engine.connect, "abrir_leitura")
+    ordem.attach_mock(conexao_leitura.execution_options, "configurar_isolamento")
+    ordem.attach_mock(conexao_leitura.begin.return_value.__enter__, "iniciar_leitura")
+
+    def consultar(conexao, lote):
+        if leitura == "falha":
+            raise RuntimeError("senha-secreta")
+        return estado if leitura == "igual" else None
+
+    consulta = Mock(side_effect=consultar)
+    ordem.attach_mock(consulta, "consultar")
+    monkeypatch.setattr(script, "ler_estado_lote_colecoes", consulta)
+
+    assert script.main(["--aplicar"]) == (0 if reconciliado else 1)
+
+    assert ambiente.engine.begin.call_count == (3 if reconciliado else 2)
+    houve_leitura = (
+        codigo in (2006, 2013) and leitura not in ("falha_pool", "falha_fechamento")
+    )
+    assert ambiente.engine.connect.call_count == int(houve_leitura)
+    if houve_leitura:
+        lote = ambiente.persistir.call_args_list[1].args[1]
+        assert lote[0][0].id_externo == "collection-001"
+        assert consulta.call_args.args[0] is conexao_leitura
+        assert conexao_leitura is not escrita
+        assert consulta.call_args.args[1] is lote
+        chamadas_diretas = [chamada for chamada in ordem.mock_calls if "(" not in chamada[0]]
+        assert chamadas_diretas == [
+            call.liberar_escrita(*contextos[1].__exit__.call_args.args),
+            call.abrir_leitura(),
+            call.configurar_isolamento(isolation_level="REPEATABLE READ"),
+            call.iniciar_leitura(),
+            call.consultar(conexao_leitura, lote),
+        ]
+    else:
+        consulta.assert_not_called()
+    assert ambiente.engine.dispose.call_count == int(not invalidada)
+    escrita.commit.assert_called_once()
+    saida = capsys.readouterr()
+    assert f"Lotes confirmados por COMMIT: {2 if reconciliado else 1}/3" in saida.out
+    assert f"Lotes reconciliados: {int(reconciliado)}" in saida.out
+    rejeitado = codigo == 1213
+    assert f"Lotes rejeitados no COMMIT: {int(rejeitado)}" in saida.out
+    assert f"Lotes não reconciliados: {int(not reconciliado and not rejeitado)}" in saida.out
+    assert "Lotes com falha fora da reconciliação: 0" in saida.out
+    if rejeitado:
+        assert "COMMIT rejeitado pelo MySQL (1213)" in saida.err
+        assert "Reconcilie manualmente" not in saida.err
+    if leitura == "falha_fechamento":
+        assert "falha na liberação após erro de COMMIT" in saida.err
+    assert f"Lotes não tentados: {int(not reconciliado)}" in saida.out
+    assert f"colecoes_processadas: {3 if reconciliado else 1}" in saida.out
+    assert "senha-secreta" not in saida.out + saida.err
+
+@pytest.mark.parametrize(
+    "efetivado", 
+    [True, False]
+)
+
+def test_reconcilia_estado_do_lote_em_conexao_independente(
+    ambiente, monkeypatch, tmp_path, capsys, efetivado,
+):
+    """Integra captura, commit incerto, fechamento, leitura e decisão do CLI."""
+    
+    sqlite = create_engine(
+        URL.create("sqlite+pysqlite", database=str(tmp_path / "colecoes.sqlite")),
+        poolclass=NullPool,
+    )
+    with sqlite.begin() as conexao:
+        for ddl in (
+            """CREATE TABLE colecoes_catalogo (
+                id INTEGER PRIMARY KEY, fonte TEXT, id_externo TEXT, nome TEXT,
+                tipo_colecao TEXT, url_imagem TEXT, criado_em TEXT, atualizado_em TEXT
+            )""",
+            """CREATE TABLE itens_catalogo (
+                id INTEGER PRIMARY KEY, app_id INTEGER, fonte_origem TEXT,
+                skin_id_origem TEXT
+            )""",
+            """CREATE TABLE itens_colecoes_catalogo (
+                item_catalogo_id INTEGER, colecao_catalogo_id INTEGER, fonte_relacao TEXT
+            )""",
+            """INSERT INTO itens_catalogo VALUES
+                (1, 730, 'csgo_api', 'skin-000'), (2, 730, 'csgo_api', 'skin-001')""",
+        ):
+            conexao.execute(text(ddl))
+
+    eventos = []
+    conexoes_escrita = []
+    conexoes_leitura = []
+    ler_estado = script.ler_estado_lote_colecoes
+
+    def registrar_estado(evento, conexao, lote):
+        estado = ler_estado(conexao, lote)
+        eventos.append((evento, conexao, lote[0][0].id_externo, estado, conexao.in_transaction()))
+        return estado
+
+    @contextmanager
+    def abrir_escrita():
+        try:
+            with sqlite.begin() as conexao:
+                conexoes_escrita.append(conexao)
+                if len(conexoes_escrita) == 1:
+                    confirmar = conexao.commit
+
+                    def perder_resposta():
+                        eventos.append(("commit", conexao))
+                        if efetivado:
+                            confirmar()
+                        else:
+                            conexao.rollback()
+                        raise criar_erro_mysql(2013, invalidada=False)
+
+                    monkeypatch.setattr(conexao, "commit", perder_resposta)
+                yield conexao
+        finally:
+            eventos.append(("escrita liberada", conexao, conexao.closed))
+
+    @contextmanager
+    def abrir_leitura():
+        with sqlite.connect() as conexao:
+            conexoes_leitura.append(conexao)
+            eventos.append(("abrir leitura", conexao))
+
+            def registrar_isolamento(*, isolation_level):
+                eventos.append(("isolamento", conexao, isolation_level))
+                return conexao
+
+            monkeypatch.setattr(conexao, "execution_options", registrar_isolamento)
+            yield conexao
+
+    def associar(conexao, colecao, skin_ids):
+        resultado = conexao.execute(
+            text(
+                "INSERT INTO colecoes_catalogo (fonte, id_externo, nome) "
+                "VALUES (:fonte, :id_externo, :nome)"
+            ),
+            dict(fonte=colecao.fonte, id_externo=colecao.id_externo, nome=colecao.nome),
+        )
+        colecao_id = resultado.lastrowid
+        item_id = conexao.execute(
+            text("SELECT id FROM itens_catalogo WHERE skin_id_origem = :skin_id"),
+            {"skin_id": next(iter(skin_ids))},
+        ).scalar_one()
+        conexao.execute(
+            text("INSERT INTO itens_colecoes_catalogo VALUES (:item, :colecao, :fonte)"),
+            dict(item=item_id, colecao=colecao_id, fonte=colecao.fonte),
+        )
+        return colecao_id, 1, 0
+
+    monkeypatch.setattr(script, "TAMANHO_LOTE", 1)
+    ambiente.buscar.return_value = criar_registros(2)
+    ambiente.engine.begin.side_effect = abrir_escrita
+    ambiente.engine.connect.side_effect = abrir_leitura
+    ambiente.engine.dispose.side_effect = sqlite.dispose
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+    monkeypatch.setattr(importacao_colecoes, "associar_itens_colecao_catalogo", associar)
+    monkeypatch.setattr(
+        importacao_colecoes, "ler_estado_lote_colecoes",
+        lambda conexao, lote: registrar_estado("capturar", conexao, lote),
+    )
+    monkeypatch.setattr(
+        script, "ler_estado_lote_colecoes",
+        lambda conexao, lote: registrar_estado("consultar", conexao, lote),
+    )
+
+    assert script.main(["--aplicar"]) == (0 if efetivado else 1)
+
+    escrita = conexoes_escrita[0]
+    leitura, = conexoes_leitura
+    assert leitura is not escrita
+    assert ambiente.engine.begin.call_count == (2 if efetivado else 1)
+    ambiente.engine.dispose.assert_called_once()
+    esperado = eventos[0][3]
+    assert esperado is not None
+    assert esperado.vinculos == {(1, 1, "csgo_api")}
+    assert eventos[:6] == [
+        ("capturar", escrita, "collection-000", esperado, True),
+        ("commit", escrita),
+        ("escrita liberada", escrita, True),
+        ("abrir leitura", leitura),
+        ("isolamento", leitura, "REPEATABLE READ"),
+        ("consultar", leitura, "collection-000", esperado if efetivado else None, True),
+    ]
+    with sqlite.connect() as conexao:
+        assert conexao.execute(
+            text("SELECT id_externo FROM colecoes_catalogo ORDER BY id_externo")
+        ).scalars().all() == (["collection-000", "collection-001"] if efetivado else [])
+    sqlite.dispose()
+
+    saida = capsys.readouterr().out
+    assert f"Lotes confirmados por COMMIT: {int(efetivado)}/2" in saida
+    assert f"Lotes reconciliados: {int(efetivado)}" in saida
+    assert "Lotes rejeitados no COMMIT: 0" in saida
+    assert f"Lotes não reconciliados: {int(not efetivado)}" in saida
+    assert f"Lotes não tentados: {int(not efetivado)}" in saida
+    assert f"colecoes_processadas: {2 * int(efetivado)}" in saida
+    assert f"relacionamentos_processados: {2 * int(efetivado)}" in saida
+
+def test_falha_na_liberacao_apos_commit_nao_reconcilia(ambiente, monkeypatch, capsys):
+    """Conta o commit confirmado antes da falha ao liberar a conexão."""
+    
+    contexto = MagicMock()
+    contexto.__exit__.side_effect = criar_erro_mysql(2013)
+    ambiente.engine.begin.return_value = contexto
+    ambiente.persistir.side_effect = (
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional
+    )
+    monkeypatch.setattr(
+        importacao_colecoes, "associar_itens_colecao_catalogo",
+        Mock(return_value=(1, 2, 0)),
+    )
+
+    assert script.main(["--aplicar"]) == 1
+
+    ambiente.engine.connect.assert_not_called()
+    saida = capsys.readouterr()
+    assert "Lotes confirmados por COMMIT: 1/1" in saida.out
+    assert "Lotes não reconciliados: 0" in saida.out
+    assert "colecoes_processadas: 1" in saida.out
+    assert "falha na liberação após COMMIT" in saida.err
 
 @pytest.mark.parametrize(
     ("codigo", "invalidada"),
@@ -524,7 +793,7 @@ def test_recupera_desconexao_na_abertura_sem_repetir_lote_confirmado(
     assert ambiente.engine.dispose.call_count == int(not invalidada)
     ambiente.buscar.assert_called_once_with("collections")
     saida = capsys.readouterr()
-    assert "Lotes confirmados: 2/2" in saida.out
+    assert "Lotes confirmados por COMMIT: 2/2" in saida.out
     assert "colecoes_processadas: 2" in saida.out
     assert "relacionamentos_processados: 6" in saida.out
     assert "skin_ids_sem_correspondencia: 1" in saida.out
@@ -546,7 +815,7 @@ def test_esgota_tres_tentativas_totais_de_abertura(ambiente, capsys):
     saida = capsys.readouterr()
     assert "tentativa 3/3" in saida.err
     assert "limite de tentativas atingido" in saida.err
-    assert "Lotes confirmados: 0/1" in saida.out
+    assert "Lotes confirmados por COMMIT: 0/1" in saida.out
 
 @pytest.mark.parametrize(
     "erro",
@@ -587,6 +856,7 @@ def test_desconexao_sem_fase_identificada_nao_repete(ambiente, capsys):
 
     ambiente.persistir.assert_called_once()
     ambiente.engine.dispose.assert_not_called()
+    ambiente.engine.connect.assert_not_called()
     assert "fase desconhecida" in capsys.readouterr().err
 
 @pytest.mark.parametrize(
@@ -629,6 +899,7 @@ def test_falha_durante_processamento_nao_repete_lote(
 
     ambiente.engine.begin.assert_called_once_with()
     ambiente.engine.dispose.assert_not_called()
+    ambiente.engine.connect.assert_not_called()
     saida = capsys.readouterr()
     assert "falha na fase de processamento" in saida.err
     assert "colecoes_processadas: 0" in saida.out
@@ -651,4 +922,4 @@ def test_falha_na_recuperacao_do_pool_interrompe_antes_de_nova_tentativa(
     saida = capsys.readouterr()
     assert "falha na recuperação do pool" in saida.err
     assert "senha-secreta" not in saida.err
-    assert "Lotes confirmados: 0/1" in saida.out
+    assert "Lotes confirmados por COMMIT: 0/1" in saida.out
