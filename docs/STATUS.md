@@ -10,7 +10,9 @@ Skinexa 1.0 — Em desenvolvimento.
 
 ## Baseline de testes
 
-- Baseline vigente: **825 testes aprovados** em 2,89 s, sem falhas, na regressão da Tarefa 008B.
+- Baseline vigente da Tarefa 008C: **844 testes aprovados** em 5,08 s, sem falhas. Regressão no Poetry com `pytest.main(['-p', 'no:cacheprovider'])` e bloqueio explícito de rede externa e conexões PyMySQL no processo de teste.
+- Testes direcionados da versão final da Tarefa 008C: **80 testes aprovados** em 3,07 s, sem falhas, com `poetry run pytest -p no:cacheprovider tests/scripts/test_importar_colecoes_csgo_api.py tests/services/test_catalogo_importacao_colecoes.py`.
+- Regressão anterior: **825 testes aprovados** em 2,89 s, sem falhas, na regressão da Tarefa 008B.
 - Testes direcionados da Tarefa 008B: **61 testes aprovados** em 1,32 s, sem falhas.
 - Regressão anterior: **812 testes aprovados** em 8,44 s, sem falhas, na regressão da Tarefa 008A.
 - Testes direcionados da Tarefa 008A: **48 testes aprovados** em 4,32 s, sem falhas.
@@ -190,15 +192,11 @@ novos ambientes como pendência de deploy.
 
 ## Próxima tarefa
 
-**Tarefa 008C — Reconciliação de COMMIT incerto (pendente).**
+**Etapa 6.3.3.7 — Implementar as associações necessárias às demais categorias de itens.**
 
-A Tarefa 008B permite até três tentativas totais para desconexões
-MySQL 2006 e 2013 do PyMySQL na abertura, antes do processamento.
-Falhas durante o processamento, encerramento para commit ou em fase
-desconhecida interrompem o lote. A reconciliação permanece manual.
-
-A execução inicial deverá evitar escritores concorrentes sobre itens,
-coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
+É o primeiro item pendente de agrupamentos adicionais e contêineres no
+[roadmap](ROADMAP.md#6337-agrupamentos-adicionais-e-contêineres).
+A orquestração dos contêineres e de seus conteúdos também permanece pendente.
 
 ### Histórico recente
 
@@ -213,7 +211,8 @@ coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
 - [ ] Tarefa 007: validação de rollback e idempotência no MySQL — reavaliar na estabilização.
 - [x] Tarefa 008A: renovação preventiva opcional do pool, com relatório preservado se a manutenção falhar.
 - [x] Tarefa 008B: recuperação conservadora na abertura, com limite de três tentativas totais e preservação dos lotes confirmados.
-- [ ] Tarefa 008C: reconciliação de `COMMIT` incerto.
+- [x] Tarefa 008C: reconciliação de `COMMIT` incerto por leitura independente. Mocks e SQLite isolado cobriram perda simulada de resposta após gravação efetivada, reversão, classificação de rejeições e falhas de liberação.
+- [x] Tarefa 008C: aprovação final do desenvolvedor após a terceira revisão independente, que confirmou a resolução dos achados sobre classificação do erro 1213, cobertura integrada e asserções nos callbacks.
 - [x] Tarefa 009: importador relacional com validação global, prévia, confirmação interativa, lotes independentes de até 100 e resumo dos lotes confirmados.
 - [x] Tarefa 009: 135 testes direcionados e 830 na suíte completa, com rede externa e MySQL bloqueados.
 - [x] Consolidação posterior da importação de coleções: removidas as três entradas que recebiam registros brutos. A validação e a ordenação permanecem no fluxo do CLI. A regressão foi de 800 testes com rede externa e MySQL bloqueados.
@@ -231,14 +230,16 @@ coleções e vínculos. Consulte [IMPORTS.md](IMPORTS.md).
 - [x] Implementar e testar a renovação preventiva opcional do pool entre lotes confirmados.
 - [x] Definir e testar a recuperação de desconexão na abertura da transação.
 - [ ] Avaliar retry durante processamento, deadlocks e lock wait timeouts.
-- [ ] Definir e testar a reconciliação de `COMMIT` incerto.
+- [x] Implementar e testar a reconciliação de `COMMIT` incerto com mocks e SQLite isolado.
 
 ### Validações para reavaliar na estabilização
 
 Antes de habilitar múltiplos escritores concorrentes, reavaliar a
 validação de isolamento das conexões SQLAlchemy, planos com dados
 representativos, bloqueios, deadlocks, rollback e idempotência no
-InnoDB. A [estratégia de testes](TESTING.md) separa essas verificações
+InnoDB. Também permanecem pendentes os testes de desconexão real na
+abertura e no `COMMIT` e do comportamento do pool sob essas falhas.
+A [estratégia de testes](TESTING.md) separa essas verificações
 da validação da etapa atual.
 
 ## Demais pendências da etapa 6.3.3
