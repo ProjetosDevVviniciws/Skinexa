@@ -4,8 +4,10 @@ import argparse
 import re
 import sys
 from collections.abc import Sequence
+from enum import StrEnum
 
 from pymysql.constants.CR import CR_SERVER_GONE_ERROR, CR_SERVER_LOST
+from pymysql.constants.ER import LOCK_DEADLOCK
 from pymysql.err import OperationalError as ErroOperacionalPyMySQL
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
@@ -15,8 +17,11 @@ from skinexa.integrations.catalogo.csgo_api_client import (
     buscar_itens_csgo_api,
 )
 from skinexa.services.catalogo.importacao_colecoes import (
+    ErroCommitLote,
+    EstadoLoteColecoes,
     FaseImportacaoLote,
     importar_lote_colecoes_preparadas_csgo_api_transacional,
+    ler_estado_lote_colecoes,
 )
 from skinexa.services.catalogo.validacao_colecoes import (
     ColecaoPreparada,
@@ -27,8 +32,16 @@ TAMANHO_LOTE = 100
 INTERVALO_RENOVACAO_POOL = 10
 MAXIMO_TENTATIVAS_POR_LOTE = 3
 
+class ResultadoLote(StrEnum):
+    CONFIRMADO = "confirmado por COMMIT"
+    RECONCILIADO = "reconciliado"
+    REJEITADO = "rejeitado no COMMIT"
+    NAO_RECONCILIADO = "não reconciliado"
+    FALHOU = "falhou fora da reconciliação"
+
 def _intervalo_positivo(valor: str) -> int:
     """Aceita somente intervalos positivos de renovação do pool."""
+    
     intervalo = int(valor)
     if intervalo <= 0:
         raise argparse.ArgumentTypeError("O intervalo deve ser maior que zero.")
@@ -36,12 +49,14 @@ def _intervalo_positivo(valor: str) -> int:
 
 def _carregar_engine() -> Engine:
     """Carrega a configuração de escrita somente no modo de aplicação."""
+    
     from skinexa.database.connection import engine
 
     return engine
 
 def _identificar_destino(engine: Engine) -> tuple[str, int, str]:
     """Identifica o destino TCP configurado sem expor a URL."""
+    
     url = engine.url
     host, banco = url.host, url.database
     porta = 3306 if url.port is None else url.port
@@ -63,40 +78,105 @@ def _identificar_destino(engine: Engine) -> tuple[str, int, str]:
 
     return host, porta, banco
 
-def _identificar_desconexao(erro: BaseException) -> tuple[int, bool] | None:
-    """Identifica desconexões previstas pelo código estruturado do PyMySQL."""
+def _codigo_operacional_mysql(erro: BaseException | None) -> int | None:
+    """Extrai o código inteiro de um erro operacional do PyMySQL."""
+    
     if not isinstance(erro, DBAPIError):
         return None
     origem = erro.orig
     if not isinstance(origem, ErroOperacionalPyMySQL) or not origem.args:
         return None
     codigo = origem.args[0]
-    if type(codigo) is int and codigo in (CR_SERVER_GONE_ERROR, CR_SERVER_LOST):
+    return codigo if type(codigo) is int else None
+
+def _identificar_desconexao(erro: BaseException | None) -> tuple[int, bool] | None:
+    """Identifica desconexões previstas pelo código estruturado do PyMySQL."""
+    
+    codigo = _codigo_operacional_mysql(erro)
+    if isinstance(erro, DBAPIError) and codigo in (CR_SERVER_GONE_ERROR, CR_SERVER_LOST):
         return codigo, erro.connection_invalidated
     return None
+
+def _reconciliar_estado(
+    engine: Engine,
+    lote: Sequence[ColecaoPreparada],
+    esperado: EstadoLoteColecoes,
+    *,
+    conexao_invalidada: bool,
+) -> bool:
+    """Compara o estado em outro checkout no mesmo destino."""
+    
+    try:
+        if not conexao_invalidada:
+            engine.dispose()
+        with engine.connect() as conexao:
+            conexao.execution_options(isolation_level="REPEATABLE READ")
+            with conexao.begin():
+                return ler_estado_lote_colecoes(conexao, lote) == esperado
+    except (Exception, KeyboardInterrupt):
+        return False
 
 def _persistir_lote_com_recuperacao(
     engine: Engine,
     lote: Sequence[ColecaoPreparada],
     numero_lote: int,
     total_lotes: int,
-) -> dict[str, int] | None:
-    """Repete o lote somente quando a desconexão precedeu o processamento."""
+) -> tuple[ResultadoLote, dict[str, int] | None, bool]:
+    """Recupera a abertura ou verifica o estado após um commit incerto."""
+    
     fase: FaseImportacaoLote | None = None
+    estado: EstadoLoteColecoes | None = None
+    resumo_provisorio: dict[str, int] | None = None
 
     def informar_fase(nova_fase: FaseImportacaoLote) -> None:
         nonlocal fase
         fase = nova_fase
 
+    def informar_estado(
+        resumo: dict[str, int], esperado: EstadoLoteColecoes | None
+    ) -> None:
+        nonlocal resumo_provisorio, estado
+        resumo_provisorio, estado = resumo, esperado
+
     for tentativa in range(1, MAXIMO_TENTATIVAS_POR_LOTE + 1):
         fase = None
+        estado = resumo_provisorio = None
         prefixo = f"Lote {numero_lote}/{total_lotes}"
         progresso = f"tentativa {tentativa}/{MAXIMO_TENTATIVAS_POR_LOTE}"
         try:
-            return importar_lote_colecoes_preparadas_csgo_api_transacional(
-                engine, lote, informar_fase=informar_fase
+            resumo = importar_lote_colecoes_preparadas_csgo_api_transacional(
+                engine, lote, informar_fase=informar_fase,
+                informar_estado=informar_estado,
             )
+            return ResultadoLote.CONFIRMADO, resumo, True
         except (Exception, KeyboardInterrupt) as erro:
+            if fase is FaseImportacaoLote.LIBERACAO:
+                print(f"{prefixo}: falha na liberação após COMMIT.", file=sys.stderr)
+                return ResultadoLote.CONFIRMADO, resumo_provisorio, False
+
+            if fase is FaseImportacaoLote.COMMIT and isinstance(erro, ErroCommitLote):
+                causa = erro.__cause__
+                liberacao_falhou = erro.erro_liberacao is not None
+                if liberacao_falhou:
+                    print(f"{prefixo}: falha na liberação após erro de COMMIT.", file=sys.stderr)
+                if _codigo_operacional_mysql(causa) == LOCK_DEADLOCK:
+                    print(
+                        f"{prefixo}: COMMIT rejeitado pelo MySQL ({LOCK_DEADLOCK}).",
+                        file=sys.stderr,
+                    )
+                    return ResultadoLote.REJEITADO, None, False
+                desconexao_commit = _identificar_desconexao(causa)
+                if (
+                    not liberacao_falhou
+                    and desconexao_commit is not None
+                    and estado is not None
+                    and _reconciliar_estado(
+                        engine, lote, estado, conexao_invalidada=desconexao_commit[1]
+                    )
+                ):
+                    print(f"{prefixo} reconciliado pelo estado persistido.")
+                    return ResultadoLote.RECONCILIADO, resumo_provisorio, True
+
             desconexao = _identificar_desconexao(erro)
             if fase is not FaseImportacaoLote.ABERTURA or desconexao is None:
                 if fase is None or fase is FaseImportacaoLote.COMMIT:
@@ -112,7 +192,12 @@ def _persistir_lote_com_recuperacao(
                         "sem repetição automática.",
                         file=sys.stderr,
                     )
-                return None
+                resultado = (
+                    ResultadoLote.NAO_RECONCILIADO
+                    if fase is FaseImportacaoLote.COMMIT
+                    else ResultadoLote.FALHOU
+                )
+                return resultado, None, False
 
             codigo, conexao_invalidada = desconexao
             print(
@@ -121,7 +206,7 @@ def _persistir_lote_com_recuperacao(
             )
             if tentativa == MAXIMO_TENTATIVAS_POR_LOTE:
                 print(f"{prefixo}: limite de tentativas atingido.", file=sys.stderr)
-                return None
+                return ResultadoLote.FALHOU, None, False
 
             # O checkout seguinte já descarta conexões invalidadas pelo SQLAlchemy.
             if not conexao_invalidada:
@@ -132,9 +217,9 @@ def _persistir_lote_com_recuperacao(
                         f"{prefixo}, {progresso}: falha na recuperação do pool.",
                         file=sys.stderr,
                     )
-                    return None
+                    return ResultadoLote.FALHOU, None, False
 
-    return None
+    return ResultadoLote.FALHOU, None, False
 
 def _persistir_lotes(
     engine: Engine,
@@ -143,34 +228,34 @@ def _persistir_lotes(
     *,
     intervalo_renovacao: int | None = None,
 ) -> int:
-    """Consolida apenas os lotes que retornaram após o commit."""
+    """Consolida os lotes confirmados pelo commit ou pela leitura do estado."""
+    
     resumo = {
         "colecoes_processadas": 0,
         "relacionamentos_processados": 0,
         "skin_ids_sem_correspondencia": 0,
     }
-    lotes_confirmados = 0
-    lote_sem_confirmacao = None
+    contagem = dict.fromkeys(ResultadoLote, 0)
+    interrompido = False
     falha_renovacao = False
 
-    for inicio in range(0, len(colecoes), TAMANHO_LOTE):
+    for numero_lote, inicio in enumerate(range(0, len(colecoes), TAMANHO_LOTE), 1):
         lote = colecoes[inicio : inicio + TAMANHO_LOTE]
-        numero_lote = lotes_confirmados + 1
-        resultado = _persistir_lote_com_recuperacao(
+        status, resultado, continuar = _persistir_lote_com_recuperacao(
             engine, lote, numero_lote, total_lotes
         )
-        if resultado is None:
-            lote_sem_confirmacao = numero_lote
+        contagem[status] += 1
+        if resultado is not None:
+            for campo in resumo:
+                resumo[campo] += resultado[campo]
+        if not continuar:
+            interrompido = True
             break
-
-        for campo in resumo:
-            resumo[campo] += resultado[campo]
-        lotes_confirmados += 1
 
         if (
             intervalo_renovacao is not None
-            and lotes_confirmados < total_lotes
-            and lotes_confirmados % intervalo_renovacao == 0
+            and numero_lote < total_lotes
+            and numero_lote % intervalo_renovacao == 0
         ):
             try:
                 engine.dispose()
@@ -178,13 +263,17 @@ def _persistir_lotes(
                 falha_renovacao = True
                 break
 
-    print(f"Lotes confirmados: {lotes_confirmados}/{total_lotes}")
+    print(f"Lotes confirmados por COMMIT: {contagem[ResultadoLote.CONFIRMADO]}/{total_lotes}")
+    print(f"Lotes reconciliados: {contagem[ResultadoLote.RECONCILIADO]}")
+    print(f"Lotes rejeitados no COMMIT: {contagem[ResultadoLote.REJEITADO]}")
+    print(f"Lotes não reconciliados: {contagem[ResultadoLote.NAO_RECONCILIADO]}")
+    print(f"Lotes com falha fora da reconciliação: {contagem[ResultadoLote.FALHOU]}")
+    print(f"Lotes não tentados: {total_lotes - sum(contagem.values())}")
     for campo, total in resumo.items():
         print(f"{campo}: {total}")
     print("Relacionamentos processados incluem vínculos já existentes.")
 
-    if lote_sem_confirmacao is not None:
-        print(f"Lotes não tentados: {total_lotes - lote_sem_confirmacao}")
+    if interrompido:
         return 1
 
     if falha_renovacao:
@@ -193,13 +282,13 @@ def _persistir_lotes(
             "A importação foi interrompida após o último lote confirmado.",
             file=sys.stderr,
         )
-        print(f"Lotes não tentados: {total_lotes - lotes_confirmados}")
         return 1
 
     return 0
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Exibe a prévia ou aplica o lote de coleções após confirmação."""
+    
     parser = argparse.ArgumentParser(
         description="Valida ou importa as coleções relacionais da CSGO-API.",
         allow_abbrev=False,
