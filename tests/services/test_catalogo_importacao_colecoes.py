@@ -1,10 +1,31 @@
-from unittest.mock import Mock, call
+from unittest.mock import MagicMock, Mock, call
 
 import pytest
 from sqlalchemy import create_engine, text
 
 from skinexa.dto.catalogo.colecoes import ColecaoCatalogoDTO
 from skinexa.services.catalogo import importacao_colecoes
+
+def test_preserva_erro_de_commit_e_erro_de_liberacao(monkeypatch):
+    """Preserva a causa primária e a falha secundária em campos distintos."""
+    
+    engine = Mock()
+    contexto = MagicMock()
+    engine.begin.return_value = contexto
+    falha_commit = RuntimeError("falha no commit")
+    falha_liberacao = RuntimeError("falha na liberação")
+    contexto.__enter__.return_value.commit.side_effect = falha_commit
+    contexto.__exit__.side_effect = falha_liberacao
+    monkeypatch.setattr(importacao_colecoes, "ler_estado_lote_colecoes", Mock())
+
+    with pytest.raises(importacao_colecoes.ErroCommitLote) as capturado:
+        importacao_colecoes.importar_lote_colecoes_preparadas_csgo_api_transacional(
+            engine, [], informar_estado=Mock()
+        )
+
+    assert capturado.value.__cause__ is falha_commit
+    assert capturado.value.erro_liberacao is falha_liberacao
+    assert contexto.__exit__.call_args.args[1] is capturado.value
 
 def criar_colecao_preparada(id_externo: str):
     """Cria uma coleção normalizada com um skin_id próprio."""
@@ -174,3 +195,63 @@ def test_importar_lotes_preparados_preserva_commit_e_reverte_lote_com_falha(
             text("SELECT nome FROM verificacao_transacional ORDER BY id")
         ).scalars().all()
     assert nomes == ["collection-a"]
+
+@pytest.mark.parametrize(
+    "alteracao,resultado",
+    [
+        ("SELECT 1", "igual"),
+        ("UPDATE colecoes_catalogo SET nome = 'Outro' WHERE id = 1", "diferente"),
+        ("DELETE FROM itens_colecoes_catalogo WHERE item_catalogo_id = 11", "invalido"),
+        ("INSERT INTO itens_colecoes_catalogo VALUES (11, 2, 'csgo_api')", "invalido"),
+        ("INSERT INTO itens_colecoes_catalogo VALUES (12, 1, 'csgo_api')", "igual"),
+    ],
+)
+
+def test_leitura_do_estado_confere_variantes_e_exclusividade(alteracao, resultado):
+    """Compara metadados e vínculos sem rejeitar associações de outra skin."""
+    
+    from skinexa.services.catalogo.importacao_colecoes import ler_estado_lote_colecoes
+
+    colecao, _ = criar_colecao_preparada("collection-a")
+    lote = [(colecao, {"skin-a", "skin-sem-variante"})]
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    with engine.begin() as conexao:
+        instrucoes = [
+            """CREATE TABLE colecoes_catalogo (
+                id INTEGER, fonte TEXT, id_externo TEXT, nome TEXT,
+                tipo_colecao TEXT, url_imagem TEXT, criado_em TEXT, atualizado_em TEXT
+            )""",
+            """CREATE TABLE itens_catalogo (
+                id INTEGER, app_id INTEGER, fonte_origem TEXT, skin_id_origem TEXT
+            )""",
+            """CREATE TABLE itens_colecoes_catalogo (
+                item_catalogo_id INTEGER, colecao_catalogo_id INTEGER, fonte_relacao TEXT
+            )""",
+            """INSERT INTO colecoes_catalogo VALUES
+                (1, 'csgo_api', 'collection-a', 'Coleção', 'preservado', NULL, NULL, NULL),
+                (2, 'csgo_api', 'collection-b', 'Outra', NULL, NULL, NULL, NULL)""",
+            """INSERT INTO itens_catalogo VALUES
+                (10, 730, 'csgo_api', 'skin-a'), (11, 730, 'csgo_api', 'skin-a'),
+                (12, 730, 'csgo_api', 'skin-b')""",
+            """INSERT INTO itens_colecoes_catalogo VALUES
+                (10, 1, 'csgo_api'), (11, 1, 'fonte-anterior')""",
+        ]
+        for instrucao in instrucoes:
+            conexao.execute(text(instrucao))
+        esperado = ler_estado_lote_colecoes(conexao, lote)
+    assert esperado is not None
+    assert esperado.vinculos == {(10, 1, "csgo_api"), (11, 1, "fonte-anterior")}
+    assert esperado.colecoes["csgo_api", "collection-a"][4] == "preservado"
+
+    with engine.begin() as conexao:
+        conexao.execute(text(alteracao))
+    with engine.connect() as conexao:
+        encontrado = ler_estado_lote_colecoes(conexao, lote)
+    engine.dispose()
+
+    if resultado == "invalido":
+        assert encontrado is None
+    elif resultado == "igual":
+        assert encontrado == esperado
+    else:
+        assert encontrado is not None and encontrado != esperado
