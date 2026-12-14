@@ -158,7 +158,7 @@ pela consulta bloqueante, evitando uma segunda leitura sem bloqueio.
 
 - Uma transação por lote de importação.
 - A mesma `Connection` atende ao bloqueio, à leitura e à persistência de coleções.
-- O wrapper usa `engine.begin()` para confirmar o lote ao sair com sucesso ou revertê-lo se uma exceção escapar do processamento. A reconciliação de `COMMIT` incerto segue pendente.
+- O wrapper usa `engine.begin()` e chama `commit()` explicitamente, com rollback em falhas de processamento. A camada operacional pode reconciliar desconexões previstas no `COMMIT` por leitura independente no mesmo destino. Consulte o [contrato de importação](IMPORTS.md#reconciliação-de-commit-incerto).
 - As queries da importação recebem a conexão do chamador e deixam a transação sob seu controle.
 
 ## Concorrência
