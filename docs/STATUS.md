@@ -29,6 +29,34 @@ Skinexa 1.0 — Em desenvolvimento.
 - A suíte inclui testes de queries, services, normalizadores, DTOs, integrações e scripts.
 - Os testes com mocks e SQLite não validam o plano de execução, os bloqueios ou a concorrência no MySQL/InnoDB.
 
+## Integração contínua
+
+A implementação local do [workflow de CI](../.github/workflows/ci.yml) foi
+aprovada para publicação em branch de trabalho e validação remota.
+A [estratégia de testes](TESTING.md#integração-contínua) detalha os gatilhos,
+a instalação pelo lockfile e o isolamento.
+
+- Na base `4b81205`, com o workflow no diretório de trabalho, a regressão
+  local em Windows com Python 3.12.6 e Poetry 2.1.3 teve **844 testes
+  aprovados em 6,24 s**, sem falhas. O Pytest foi iniciado via Poetry com
+  `pytest.main(["-q", "-p", "no:cacheprovider"])`, SQLite em memória, chave
+  fictícia, carregamento do `.env` desativado e bloqueio de sockets no
+  processo principal. O baseline vigente permanece o da Tarefa 008C.
+- `poetry check --lock`, a simulação de `poetry sync --only main,dev`, a
+  leitura do YAML e a conferência de sintaxe Bash passaram. A sondagem de
+  sockets foi verificada com recusas, permissões inesperadas e falhas de
+  subprocesso simuladas. A revisão independente do workflow não identificou
+  problemas bloqueantes.
+- No primeiro pull request para `main`, ainda é preciso validar a
+  instalação limpa, a aplicação do filtro no runner Ubuntu, sua herança
+  pelo subprocesso e a execução da suíte completa. Se o Python do runner
+  depender de `LD_LIBRARY_PATH` para carregar bibliotecas compartilhadas,
+  poderá falhar no serviço transitório, que não recebe essa variável. A
+  ocorrência desse risco depende da execução remota.
+- Após o merge, ainda é preciso verificar a execução disparada pelo push
+  para `main`. O CI será considerado validado quando as execuções no pull
+  request e no push para `main` concluírem com sucesso no GitHub Actions.
+
 ## Concluído nesta etapa
 
 ### Modelagem e normalização
