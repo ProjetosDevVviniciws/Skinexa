@@ -129,8 +129,8 @@ os deadlocks ou os tempos de execução em carga.
 Status: Aceita. O importador relacional e o wrapper transacional para
 lotes preparados estão implementados e cobertos por testes automatizados.
 A recuperação de desconexões na abertura da transação foi implementada
-na Tarefa 008B. A reconciliação de `COMMIT` incerto segue pendente
-na Tarefa 008C.
+na Tarefa 008B. A Tarefa 008C implementou a reconciliação de
+`COMMIT` incerto por leitura independente.
 
 ### Decisão
 
@@ -144,16 +144,18 @@ operações do lote.
 
 ### Consequências
 
-- O wrapper confirma o lote ao sair com sucesso e inicia rollback se uma exceção interromper o processamento.
+- O wrapper chama `commit()` explicitamente após o processamento e distingue falhas nessa chamada de falhas na liberação da conexão. Uma exceção no processamento aciona o rollback.
 - Lotes anteriores não são revertidos por falhas posteriores.
 - A camada operacional permite até três tentativas totais por lote para
   os códigos 2006 e 2013 do PyMySQL na abertura da transação. Usa
   `engine.dispose()` antes de repetir quando o SQLAlchemy não sinaliza
   a invalidação da conexão.
-- Falhas durante o processamento, o encerramento para `COMMIT` ou em
-  fase desconhecida interrompem a execução. O relatório inclui apenas
-  os lotes confirmados. Um `COMMIT` incerto exige reconciliação manual
-  antes de repetir o lote.
+- A camada operacional reconcilia desconexões previstas na chamada a
+  `commit()` com uma leitura independente no mesmo destino, após a
+  liberação bem-sucedida da conexão de escrita. A coincidência comprova
+  o estado persistido observado. A premissa operacional é de um único
+  escritor. Os critérios de reconciliação e contabilização estão em
+  [IMPORTS.md](IMPORTS.md#reconciliação-de-commit-incerto).
 
 ---
 
