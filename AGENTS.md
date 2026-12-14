@@ -82,6 +82,11 @@ sem necessidade explicitamente aprovada.
     exclusivamente ao desenvolvedor.
 11. Não iniciar automaticamente a próxima tarefa.
 
+Nos pull requests para `main`, usar o resultado do job `Testes` do GitHub
+Actions como evidência na revisão antes do merge. Após o merge, conferir a
+execução disparada pelo push para `main`. Registrar os resultados conforme
+a [estratégia de testes](docs/TESTING.md#integração-contínua).
+
 Alterações materiais de escopo exigem nova aprovação explícita do plano
 antes da implementação. Mudanças no código após a revisão exigem nova
 validação e revisão das partes afetadas. A aprovação final se refere
