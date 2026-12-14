@@ -88,22 +88,24 @@ O script usa lotes de até 100 registros, com tamanho fixo.
 O script usa `importar_lote_colecoes_preparadas_csgo_api_transacional()`,
 em [importacao_colecoes.py](../src/skinexa/services/catalogo/importacao_colecoes.py).
 O wrapper usa `engine.begin()` uma vez por lote. Todas as operações
-usam a mesma `Connection`, e o resumo só retorna após o commit.
+usam a mesma `Connection`. O wrapper chama `commit()` explicitamente
+e distingue falhas nessa chamada de falhas na liberação da conexão.
+O resumo retorna após o commit e a liberação bem-sucedidos.
 Esse é o ponto de entrada público da persistência relacional. Os registros brutos são preparados pela camada operacional antes da chamada.
 
 ## Renovação preventiva do pool
 
 A opção `--renovar-pool [LOTES]` fica desativada por padrão. Use
-`--aplicar --renovar-pool` para renovar a cada 10 lotes confirmados
+`--aplicar --renovar-pool` para renovar a cada 10 lotes confirmados ou reconciliados
 ou `--aplicar --renovar-pool 5` para usar um intervalo de 5. O
 intervalo deve ser um inteiro positivo. A prévia continua sem carregar
 o engine mesmo quando a opção está presente.
 
-A renovação usa `engine.dispose()` após o retorno do wrapper
-transacional e somente quando ainda há lotes a processar. Se a
+A renovação usa `engine.dispose()` após um lote confirmado por
+`COMMIT` ou reconciliado e somente quando ainda há lotes a processar. Se a
 renovação falhar, a execução termina com código 1 e mantém o resumo
-dos lotes confirmados. Um lote sem confirmação não conta para o
-intervalo nem dispara uma renovação.
+dos lotes confirmados e reconciliados. Um lote rejeitado ou não
+reconciliado não conta para o intervalo nem dispara uma renovação.
 
 O engine conserva `pool_pre_ping=True` e `pool_recycle=280`.
 A renovação é manutenção opcional entre lotes. Seu efeito sobre
@@ -124,17 +126,46 @@ Se o código de desconexão for reconhecido na abertura sem esse sinal,
 o script chama `engine.dispose()` antes de tentar novamente. Falha
 no descarte ou esgotamento das tentativas interrompe a importação.
 
-Falhas no processamento, no encerramento para commit ou sem fase
-identificada encerram a importação sem retry. A validação em SQLite
+Falhas no processamento ou sem fase identificada encerram a
+importação sem retry. A validação em SQLite
 verifica rollback no processamento, mas não estabelece a política de
 retry dessa fase em MySQL. Erros de negócio, programação e integridade,
 deadlocks (`1213`) e lock wait timeouts (`1205`) ficam fora desta
-política automática. A Tarefa 008C trata da reconciliação de commit
-incerto.
+política automática.
 
 Esta política é independente da renovação preventiva do pool e
 dos fluxos do [catálogo comercial](../scripts/importar_catalogo_csgo_api.py)
 e do [preenchimento legado](../scripts/preencher_colecoes_csgo_api.py).
+
+## Reconciliação de COMMIT incerto
+
+A Tarefa 008C permite uma conferência automática após desconexão
+PyMySQL 2006 ou 2013 originada na chamada a `commit()`, quando o estado
+esperado foi capturado e a conexão de escrita foi liberada com sucesso.
+Se o SQLAlchemy não invalidou a conexão, o CLI descarta o pool antes
+da leitura. A conferência usa outra conexão física no mesmo destino
+e uma transação de leitura sob `REPEATABLE READ`.
+
+O CLI compara os metadados das coleções, as variantes comerciais e
+seus vínculos, inclusive a fonte preservada do vínculo. Vínculos de
+outras skins podem permanecer pelo contrato aditivo. Vínculos com
+coleção incompatível para uma skin do lote impedem a reconciliação.
+Quando o estado coincide, o lote é contabilizado uma vez como
+reconciliado e a execução continua. A coincidência comprova o estado
+observado, e o resultado do `COMMIT` original pode continuar
+desconhecido.
+
+Divergência, evidência incompleta ou falha de liberação, descarte do
+pool ou leitura interrompem o fluxo sem repetir a gravação. O erro
+1213 originado na chamada a `commit()` é contabilizado exclusivamente
+como rejeição, inclusive se também houver falha de liberação. Se o
+`COMMIT` retornou com sucesso e só a liberação falhou, o lote é
+contabilizado como confirmado por `COMMIT` e a execução é interrompida.
+
+A reconciliação pressupõe um único escritor sobre itens, coleções e
+vínculos. Mocks e SQLite isolado exercitaram o fluxo. Desconexões reais,
+isolamento efetivo, concorrência e comportamento do pool no
+MySQL/InnoDB permanecem pendentes.
 
 ## Idempotência
 
@@ -189,13 +220,15 @@ O serviço de lote já retorna `colecoes_processadas`,
 `relacionamentos_processados` e `skin_ids_sem_correspondencia`.
 Relacionamentos processados incluem vínculos já existentes.
 
-O relatório informa lotes previstos e confirmados e soma os três
-contadores somente após o retorno bem-sucedido do wrapper. Em caso de
-erro, identifica o lote, a tentativa e a fase, com mensagens que não
-incluem a exceção original. Se o fluxo interromper, o código de saída
-é 1 e o relatório mantém os lotes confirmados e indica quantos lotes
-ficaram sem tentativa. Se o commit pode ter sido enviado ou a fase é
-desconhecida, reconcilie manualmente o estado antes de tentar de novo.
+O relatório separa lotes confirmados por `COMMIT`, reconciliados,
+rejeitados no `COMMIT`, não reconciliados, com falha fora da
+reconciliação e não tentados. Os três contadores de negócio incluem
+apenas lotes confirmados por `COMMIT` ou reconciliados. Em caso de
+erro, o CLI identifica o lote sem expor a exceção original.
+Se o fluxo interromper, o código de saída é 1 e o relatório preserva
+os resultados anteriores. Se o resultado do `COMMIT` continuar
+incerto ou a fase for desconhecida, reconcilie manualmente antes de
+tentar de novo.
 
 ## Pendências
 
@@ -203,7 +236,7 @@ desconhecida, reconcilie manualmente o estado antes de tentar de novo.
 - [x] Testes do script com mocks para sucesso, recusa e falha transacional.
 - [x] Renovação preventiva opcional do pool entre lotes confirmados (Tarefa 008A).
 - [x] Recuperação na abertura, com até três tentativas totais por lote (Tarefa 008B).
-- [ ] Reconciliação de `COMMIT` incerto (Tarefa 008C).
+- [x] Reconciliação de `COMMIT` incerto com testes automatizados (Tarefa 008C).
 - [ ] Avaliar retry após falha durante o processamento no MySQL, deadlocks e timeouts de bloqueio.
 - [ ] Validação de concorrência, rollback e repetição de lotes no InnoDB.
 - [ ] Orquestração de contêineres e conteúdos.
