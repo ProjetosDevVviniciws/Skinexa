@@ -33,6 +33,28 @@ Testes do serviço e do CLI de importação de coleções:
 poetry run pytest tests/services/test_catalogo_importacao_colecoes.py tests/scripts/test_importar_colecoes_csgo_api.py -v
 ```
 
+## Integração contínua
+
+O [workflow de CI](../.github/workflows/ci.yml) executa a suíte completa com
+`poetry run pytest` em um runner `ubuntu-24.04`, em pushes para `main` e em
+pull requests destinados a `main`.
+
+A instalação usa Python 3.12 e Poetry 2.1.3. O comando `poetry check --lock`
+verifica a consistência do lockfile. Em seguida, `poetry sync --only main,dev`
+instala as dependências dos grupos principal e de desenvolvimento a partir de
+[`poetry.lock`](../poetry.lock), sem nova resolução. Essa etapa tem acesso à rede.
+
+A etapa de testes configura SQLite em memória, uma chave Flask fictícia e
+desativa o carregamento do `.env`. O Pytest roda em um serviço transitório do
+systemd, com filtro seccomp para bloquear operações de socket no processo
+de teste e em seus subprocessos. Antes da suíte, o workflow exige que a
+criação de sockets IPv4, IPv6 e Unix seja recusada com `EPERM` no processo
+da verificação e em um subprocesso. Isso cobre as conexões de rede e por
+socket Unix usadas pelo PyMySQL.
+
+As evidências locais e as verificações remotas pendentes estão registradas
+em [STATUS.md](STATUS.md#integração-contínua).
+
 ## Organização
 
 A suíte atual contém testes nas categorias:

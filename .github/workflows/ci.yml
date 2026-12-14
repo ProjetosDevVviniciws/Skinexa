@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    name: Testes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+
+    steps:
+      - name: Fazer checkout do repositório
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configurar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        env:
+          POETRY_INSTALLER_RE_RESOLVE: "false"
+        run: |
+          python -m pip install "poetry==2.1.3"
+          poetry check --lock
+          poetry sync --only main,dev --no-interaction --no-ansi
+
+      - name: Verificar isolamento e executar a suíte
+        env:
+          DATABASE_URL: "sqlite+pysqlite:///:memory:"
+          SECRET_KEY: "skinexa-ci-test-only"
+          PYTHON_DOTENV_DISABLED: "1"
+        run: |
+          # O filtro do serviço também se aplica aos subprocessos e aos sockets Unix.
+          sudo -n systemd-run --wait --pipe --collect --service-type=exec \
+            --expand-environment=no \
+            --uid="$(id -u)" --gid="$(id -g)" \
+            --working-directory="$GITHUB_WORKSPACE" \
+            --setenv="PATH=$PATH" \
+            --setenv="POETRY_VIRTUALENVS_IN_PROJECT=$POETRY_VIRTUALENVS_IN_PROJECT" \
+            --setenv="DATABASE_URL=$DATABASE_URL" \
+            --setenv="SECRET_KEY=$SECRET_KEY" \
+            --setenv="PYTHON_DOTENV_DISABLED=$PYTHON_DOTENV_DISABLED" \
+            --property=NoNewPrivileges=yes \
+            --property=SystemCallArchitectures=native \
+            --property='SystemCallFilter=~@network-io io_uring_setup' \
+            --property=SystemCallErrorNumber=EPERM \
+            /bin/bash -e -c '"$1" run python - && exec "$1" run pytest' bash "$(command -v poetry)" <<'PYTHON'
+          import subprocess
+          import sys
+
+          verificar_sockets = """
+          import errno
+          import socket
+
+          for familia in (socket.AF_INET, socket.AF_INET6, socket.AF_UNIX):
+              try:
+                  with socket.socket(familia, socket.SOCK_STREAM):
+                      raise SystemExit(f"O filtro permitiu criar um socket {familia.name}.")
+              except OSError as erro:
+                  if erro.errno != errno.EPERM:
+                      raise
+          """
+
+          exec(verificar_sockets)
+          subprocess.run([sys.executable, "-c", verificar_sockets], check=True)
+          print("Bloqueio de sockets confirmado no processo e no subprocesso.")
+          PYTHON
