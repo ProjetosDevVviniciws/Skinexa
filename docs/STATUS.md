@@ -31,31 +31,43 @@ Skinexa 1.0 — Em desenvolvimento.
 
 ## Integração contínua
 
-A implementação local do [workflow de CI](../.github/workflows/ci.yml) foi
-aprovada para publicação em branch de trabalho e validação remota.
-A [estratégia de testes](TESTING.md#integração-contínua) detalha os gatilhos,
-a instalação pelo lockfile e o isolamento.
+A validação operacional inicial do [workflow de CI](../.github/workflows/ci.yml)
+foi concluída em 14/12/2026. O desenvolvedor aprovou e integrou o
+[PR #1](https://github.com/ProjetosDevVviniciws/Skinexa/pull/1) à `main`.
+O [fluxo de desenvolvimento](../AGENTS.md#fluxo-de-desenvolvimento)
+incorpora a verificação do CI, detalhada na
+[estratégia de testes](TESTING.md#integração-contínua).
+
+### Evidências locais
 
 - Na base `4b81205`, com o workflow no diretório de trabalho, a regressão
   local em Windows com Python 3.12.6 e Poetry 2.1.3 teve **844 testes
   aprovados em 6,24 s**, sem falhas. O Pytest foi iniciado via Poetry com
   `pytest.main(["-q", "-p", "no:cacheprovider"])`, SQLite em memória, chave
   fictícia, carregamento do `.env` desativado e bloqueio de sockets no
-  processo principal. O baseline vigente permanece o da Tarefa 008C.
+  processo principal.
 - `poetry check --lock`, a simulação de `poetry sync --only main,dev`, a
   leitura do YAML e a conferência de sintaxe Bash passaram. A sondagem de
   sockets foi verificada com recusas, permissões inesperadas e falhas de
   subprocesso simuladas. A revisão independente do workflow não identificou
   problemas bloqueantes.
-- No primeiro pull request para `main`, ainda é preciso validar a
-  instalação limpa, a aplicação do filtro no runner Ubuntu, sua herança
-  pelo subprocesso e a execução da suíte completa. Se o Python do runner
-  depender de `LD_LIBRARY_PATH` para carregar bibliotecas compartilhadas,
-  poderá falhar no serviço transitório, que não recebe essa variável. A
-  ocorrência desse risco depende da execução remota.
-- Após o merge, ainda é preciso verificar a execução disparada pelo push
-  para `main`. O CI será considerado validado quando as execuções no pull
-  request e no push para `main` concluírem com sucesso no GitHub Actions.
+
+### Evidências no GitHub Actions
+
+| Execução | Evento | SHA de origem (`head_sha`) | Duração total do job | Resultado do Pytest |
+| --- | --- | --- | --- | --- |
+| [CI #1](https://github.com/ProjetosDevVviniciws/Skinexa/actions/runs/49296359652/job/151676709243) | `pull_request` para `main` | `7ea4889` | 29 s | 844 aprovados em 2,77 s |
+| [CI #2](https://github.com/ProjetosDevVviniciws/Skinexa/actions/runs/49300348066/job/151690705584) | `push` para `main` após o merge | `2492ae8` | 28 s | 844 aprovados em 2,71 s |
+
+Todas as etapas do job `Testes` passaram nas duas execuções, incluindo a
+instalação em runner limpo, a verificação do bloqueio de sockets no processo
+e no subprocesso e a suíte completa. O serviço transitório executou a
+suíte com sucesso sem receber `LD_LIBRARY_PATH` nessas duas execuções.
+A compatibilidade continua dependendo das bibliotecas e do ambiente
+das imagens futuras do runner.
+
+O baseline oficial permanece o da Tarefa 008C, com 844 testes aprovados.
+As validações empíricas no MySQL/InnoDB continuam pendentes.
 
 ## Concluído nesta etapa
 
