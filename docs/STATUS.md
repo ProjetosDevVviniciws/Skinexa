@@ -10,7 +10,10 @@ Skinexa 1.0 — Em desenvolvimento.
 
 ## Baseline de testes
 
-- Baseline vigente da Tarefa 008C: **844 testes aprovados** em 5,08 s, sem falhas. Regressão no Poetry com `pytest.main(['-p', 'no:cacheprovider'])` e bloqueio explícito de rede externa e conexões PyMySQL no processo de teste.
+- O baseline vigente da associação do contêiner ao seu item comercial (6.3.3.7) é de **861 testes aprovados** em 14,18 s, sem falhas, na regressão da implementação corrigida. A execução via `poetry run python -B -X utf8 -` chamou `pytest.main(['-q', '-p', 'no:cacheprovider'])`, com SQLite em memória na configuração da aplicação, carregamento do `.env` desativado e bloqueio de sockets e conexões PyMySQL no processo do Pytest.
+- A implementação corrigida teve **85 testes direcionados aprovados** em 8,24 s, sem falhas, com a mesma configuração e seleção dos testes das queries de variantes e contêineres, do serviço de contêineres e do normalizador de contêineres.
+- O desenvolvedor confirmou a revisão independente final com **122 testes direcionados aprovados** em 8,61 s e **861 testes aprovados** na regressão completa em 13,94 s, sem falhas.
+- O baseline anterior, da Tarefa 008C, foi de **844 testes aprovados** em 5,08 s, sem falhas. Regressão no Poetry com `pytest.main(['-p', 'no:cacheprovider'])` e bloqueio explícito de rede externa e conexões PyMySQL no processo de teste.
 - Testes direcionados da versão final da Tarefa 008C: **80 testes aprovados** em 3,07 s, sem falhas, com `poetry run pytest -p no:cacheprovider tests/scripts/test_importar_colecoes_csgo_api.py tests/services/test_catalogo_importacao_colecoes.py`.
 - Regressão anterior: **825 testes aprovados** em 2,89 s, sem falhas, na regressão da Tarefa 008B.
 - Testes direcionados da Tarefa 008B: **61 testes aprovados** em 1,32 s, sem falhas.
@@ -66,7 +69,8 @@ suíte com sucesso sem receber `LD_LIBRARY_PATH` nessas duas execuções.
 A compatibilidade continua dependendo das bibliotecas e do ambiente
 das imagens futuras do runner.
 
-O baseline oficial permanece o da Tarefa 008C, com 844 testes aprovados.
+Os resultados acima registram a validação inicial do workflow. O baseline
+vigente está em [Baseline de testes](#baseline-de-testes).
 As validações empíricas no MySQL/InnoDB continuam pendentes.
 
 ## Concluído nesta etapa
@@ -93,6 +97,12 @@ As validações empíricas no MySQL/InnoDB continuam pendentes.
 - [x] Wrapper transacional com `engine.begin()`.
 - [x] Testes do wrapper para commit e rollback com SQLite em memória e persistência simulada.
 - [x] Separação entre controle transacional e queries.
+
+### Associação do contêiner ao seu item comercial
+
+- [x] Resolver o item comercial do próprio contêiner pela identidade externa da variante e persistir a associação pelo [serviço com transação controlada pelo chamador](IMPORTS.md#associação-do-contêiner-ao-seu-item-comercial).
+- [x] Preservar o vínculo existente na ausência de variante e rejeitar divergências antes do upsert.
+- [x] Verificar os critérios de aceite com [testes unitários e transacionais](TESTING.md#testes-transacionais), incluindo rollback após a persistência, visibilidade após commit e preservação do ID em outra transação.
 
 ### Otimização das consultas
 
@@ -232,11 +242,11 @@ novos ambientes como pendência de deploy.
 
 ## Próxima tarefa
 
-**Etapa 6.3.3.7 — Implementar as associações necessárias às demais categorias de itens.**
+**Etapa 6.3.3.7 — Concluir a orquestração dos contêineres da CSGO-API.**
 
 É o primeiro item pendente de agrupamentos adicionais e contêineres no
 [roadmap](ROADMAP.md#6337-agrupamentos-adicionais-e-contêineres).
-A orquestração dos contêineres e de seus conteúdos também permanece pendente.
+A orquestração dos conteúdos também permanece pendente.
 
 ### Histórico recente
 
@@ -256,6 +266,7 @@ A orquestração dos contêineres e de seus conteúdos também permanece pendent
 - [x] Tarefa 009: importador relacional com validação global, prévia, confirmação interativa, lotes independentes de até 100 e resumo dos lotes confirmados.
 - [x] Tarefa 009: 135 testes direcionados e 830 na suíte completa, com rede externa e MySQL bloqueados.
 - [x] Consolidação posterior da importação de coleções: removidas as três entradas que recebiam registros brutos. A validação e a ordenação permanecem no fluxo do CLI. A regressão foi de 800 testes com rede externa e MySQL bloqueados.
+- [x] O desenvolvedor aprovou a associação do contêiner ao seu item comercial (6.3.3.7) após a revisão independente confirmar a correção das mensagens esperadas pelos testes, a inclusão da cobertura transacional e a remoção de espaços ao fim de linhas. `git diff --check HEAD` passou.
 
 ## Pendências técnicas imediatas
 
@@ -282,9 +293,12 @@ abertura e no `COMMIT` e do comportamento do pool sob essas falhas.
 A [estratégia de testes](TESTING.md) separa essas verificações
 da validação da etapa atual.
 
+A associação do contêiner pressupõe um único escritor. Os testes
+transacionais usaram as consultas reais com persistência simulada em SQLite.
+A execução do upsert MySQL e a validação empírica no InnoDB seguem pendentes.
+
 ## Demais pendências da etapa 6.3.3
 
-- [ ] Associar categorias adicionais aos agrupamentos.
 - [ ] Orquestrar importação de contêineres.
 - [ ] Orquestrar conteúdos dos contêineres.
 - [x] Implementar prévia, confirmação explícita e lotes de 100 registros no fluxo operacional.

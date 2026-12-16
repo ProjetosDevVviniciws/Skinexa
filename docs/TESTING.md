@@ -153,6 +153,21 @@ do lote por operações de teste para verificar:
 - Reutilização da Connection.
 - Propagação de exceções.
 
+Os [testes da associação do contêiner](../tests/services/test_catalogo_conteineres.py)
+executam as consultas reais de variante e contêiner em um arquivo SQLite
+temporário com conexões independentes. A escrita usa um upsert equivalente
+do SQLite no lugar do `ON DUPLICATE KEY UPDATE` do MySQL. Os casos verificam
+o vínculo correto, sua preservação na ausência de variante e a rejeição de
+conflitos antes da gravação. Também verificam rollback após a persistência,
+visibilidade em outra conexão somente após commit e preservação do ID sem
+duplicação ao reexecutar em outra transação.
+
+Os testes com mocks conferem a consulta parametrizada, as mensagens de erro
+e a ausência de operações na conexão diante de entradas inválidas. O teste
+da query do contêiner verifica o envio de `item_catalogo_id=None` e a
+preservação do valor gravado pela expressão `COALESCE` no SQL emitido.
+A execução desse SQL no MySQL/InnoDB permanece pendente.
+
 Os mocks verificam, entre outros contratos, o SQL gerado, os parâmetros,
 a ordem das chamadas, a persistência simulada e o tratamento de falhas.
 O SQLite testa a fronteira transacional com dados de teste. Nenhum deles
