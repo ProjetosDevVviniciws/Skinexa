@@ -1,10 +1,56 @@
-from sqlalchemy import text
+from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
+from sqlalchemy.exc import MultipleResultsFound
 
 from skinexa.dto.catalogo.variante import (
     VarianteImportacaoCatalogoDTO,
 )
+
+def obter_item_catalogo_por_variante_externa(
+    conexao: Connection,
+    *,
+    fonte: str,
+    id_externo: str,
+) -> dict[str, Any] | None:
+    """Consulta o item vinculado à identidade externa de uma variante.
+
+    Uma variante órfã retorna os campos do item vazios. A ausência da
+    própria variante retorna None.
+    """
+
+    fonte_normalizada = fonte.strip()
+    id_normalizado = id_externo.strip()
+
+    if not fonte_normalizada or not id_normalizado:
+        raise ValueError("A fonte e o ID externo da variante são obrigatórios.")
+
+    consulta = text(
+        """
+        SELECT
+            item.id AS item_catalogo_id,
+            item.app_id,
+            item.tipo_item
+        FROM variantes_itens_catalogo AS variante
+        LEFT JOIN itens_catalogo AS item ON item.id = variante.item_catalogo_id
+        WHERE variante.fonte = :fonte
+          AND variante.id_externo = :id_externo
+        LIMIT 2
+        """
+    )
+
+    resultado = conexao.execute(
+        consulta,
+        {"fonte": fonte_normalizada, "id_externo": id_normalizado},
+    ).mappings()
+
+    try:
+        item = resultado.one_or_none()
+    except MultipleResultsFound as erro:
+        raise RuntimeError("Identidade externa da variante duplicada.") from erro
+
+    return dict(item) if item is not None else None
 
 def inserir_ou_atualizar_variante_catalogo_importacao(
     conexao: Connection,
