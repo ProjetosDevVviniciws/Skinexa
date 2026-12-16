@@ -339,7 +339,7 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 
 ##### 6.3.3.7 Agrupamentos adicionais e contêineres
 
-- [ ] Implementar associações necessárias às demais categorias de itens
+- [x] Implementar associações necessárias às demais categorias de itens, vinculando o próprio contêiner da CSGO-API ao seu item comercial. [Contrato da associação](IMPORTS.md#associação-do-contêiner-ao-seu-item-comercial)
 - [ ] Concluir a orquestração dos contêineres da CSGO-API
 - [ ] Concluir a orquestração dos conteúdos dos contêineres
 - [ ] Validar resolução dos itens comerciais associados aos contêineres
