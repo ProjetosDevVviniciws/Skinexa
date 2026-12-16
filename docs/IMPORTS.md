@@ -230,6 +230,30 @@ os resultados anteriores. Se o resultado do `COMMIT` continuar
 incerto ou a fase for desconhecida, reconcilie manualmente antes de
 tentar de novo.
 
+## Associação do contêiner ao seu item comercial
+
+O [serviço de associação](../src/skinexa/services/catalogo/conteineres.py)
+`persistir_conteiner_csgo_api_com_item_catalogo()` recebe um único
+`ConteinerCatalogoDTO` já normalizado, com `fonte="csgo_api"` e
+`item_catalogo_id` ausente. A consulta parametrizada busca a variante pelo par
+`(fonte, id_externo)`. O item encontrado deve ser uma caixa do CS2
+(`app_id=730`, `tipo_item="caixa"`). O serviço reutiliza o upsert existente
+e retorna o ID interno do contêiner.
+
+Quando a variante está ausente, a gravação recebe `item_catalogo_id=None`.
+Um novo contêiner fica sem vínculo. Em um registro existente, o `COALESCE`
+do upsert conserva o ID já gravado. Quando há uma variante válida, um vínculo
+existente com outro item é rejeitado antes da gravação. A operação também
+rejeita identidades de variante duplicadas, variantes órfãs e itens de outro
+jogo ou tipo.
+
+As leituras e a gravação usam a mesma `Connection`. O chamador controla o
+commit ou o rollback e deve garantir **um único escritor** para o fluxo.
+A verificação do vínculo existente e o upsert são operações separadas.
+A execução do upsert no MySQL/InnoDB segue pendente de validação empírica.
+O alcance da cobertura automatizada está na
+[estratégia de testes](TESTING.md#testes-transacionais).
+
 ## Pendências
 
 - [x] Prévia, confirmação explícita, lotes de 100 e relatório consolidado.
