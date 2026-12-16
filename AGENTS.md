@@ -92,6 +92,56 @@ antes da implementação. Mudanças no código após a revisão exigem nova
 validação e revisão das partes afetadas. A aprovação final se refere
 à versão revisada e validada.
 
+### Estratégia de branches
+
+- Criar uma branch por etapa ou tópico funcional numerado do roadmap que
+  reúna subtópicos relacionados em uma entrega técnica coesa. Delimitar a
+  entrega pelo resultado técnico esperado. Usar o nível do título e a
+  profundidade da numeração para localizar os itens no roadmap.
+- Quando houver ambiguidade na delimitação do tópico funcional, apresentar
+  o escopo proposto da branch para aprovação do desenvolvedor antes de
+  criá-la.
+- Desenvolver os subtópicos do mesmo tópico funcional na mesma branch.
+  A etapa 6.3.3.7, Agrupamentos adicionais e contêineres, reúne na branch
+  `feat/agrupamentos-adicionais-conteineres` a associação do contêiner ao item
+  comercial, a orquestração dos contêineres e a orquestração dos conteúdos.
+- Aplicar individualmente a cada subtópico o planejamento, a aprovação
+  explícita do plano, a implementação, os testes, o Code Review independente,
+  a aprovação final, a atualização documental autorizada e os commits.
+- Realizar o Pull Request para `main` e o merge após a conclusão e validação
+  do tópico funcional. Permitir entregas parciais com justificativa técnica,
+  validação do escopo entregue e aprovação explícita do desenvolvedor.
+- Após o merge de uma entrega parcial, permitir a reutilização da branch do
+  tópico quando ela estiver sincronizada com `main` e o próximo Pull Request
+  contiver somente as alterações da nova entrega.
+- O desenvolvedor realiza os commits, os pushes, a abertura dos Pull Requests
+  e os merges. Usar uma modalidade de merge que preserve os commits
+  individuais e a rastreabilidade das alterações.
+- Aplicar as verificações de CI deste fluxo ao Pull Request para `main` antes
+  do merge e ao push resultante para `main`, inclusive em entregas parciais.
+
+### Nomenclatura de branches
+
+| Tipo de alteração | Prefixo | Exemplo |
+|---|---|---|
+| Nova funcionalidade | `feat/` | `feat/agrupamentos-adicionais-conteineres` |
+| Correção de problema | `fix/` | `fix/importacao-catalogo` |
+| Refatoração | `refactor/` | `refactor/consultas-catalogo` |
+| Documentação | `docs/` | `docs/estrategia-branches` |
+| Infraestrutura de CI | `ci/` | `ci/github-actions` |
+| Melhoria de testes | `test/` | `test/importacao-relacional` |
+
+- Utilizar nomes descritivos e objetivos, em português, com letras
+  minúsculas, sem acentos e com palavras separadas por hífen.
+- Nomear a branch conforme a natureza predominante da entrega.
+- Manter correções, refatorações, testes e atualizações documentais
+  relacionados ao tópico em desenvolvimento na branch desse tópico.
+  Resolver os achados do Code Review na branch da implementação atual.
+- Utilizar branches específicas com os prefixos `fix/`, `refactor/`, `docs/`,
+  `ci/` e `test/` para alterações independentes do tópico em desenvolvimento.
+- Aplicar a nomenclatura às novas branches e preservar os nomes das branches
+  existentes.
+
 ## Banco de dados — regra obrigatória
 
 O desenvolvedor gerencia o MySQL pelo MySQL Workbench e executa pessoalmente
