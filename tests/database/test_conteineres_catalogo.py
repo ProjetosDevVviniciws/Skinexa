@@ -296,7 +296,7 @@ def test_importacao_conteiner_rejeita_item_id_invalido(
     conexao.execute.assert_not_called()
 
 def test_importacao_conteiner_preserva_opcionais_existentes():
-    """Verifica que campos opcionais não são apagados no upsert."""
+    """Verifica que o upsert preserva o vínculo quando o novo ID é nulo."""
 
     conexao = Mock()
 
@@ -312,14 +312,19 @@ def test_importacao_conteiner_preserva_opcionais_existentes():
         nome="CS:GO Weapon Case",
     )
 
-    consulta = str(conexao.execute.call_args.args[0])
+    consulta, parametros = conexao.execute.call_args.args
+    sql = " ".join(str(consulta).split())
 
-    assert "ON DUPLICATE KEY UPDATE" in consulta
-    assert "LAST_INSERT_ID(id)" in consulta
+    assert "ON DUPLICATE KEY UPDATE" in sql
+    assert "LAST_INSERT_ID(id)" in sql
 
-    assert "item_catalogo_id = COALESCE(" in consulta
-    assert "tipo_conteiner = COALESCE(" in consulta
-    assert "url_imagem = COALESCE(" in consulta
+    assert parametros["item_catalogo_id"] is None
+    assert (
+        "item_catalogo_id = COALESCE( VALUES(item_catalogo_id), item_catalogo_id )"
+        in sql
+    )
+    assert "tipo_conteiner = COALESCE(" in sql
+    assert "url_imagem = COALESCE(" in sql
 
     conexao.execute.assert_called_once()
 
