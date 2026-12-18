@@ -45,6 +45,11 @@ def persistir_conteiner_catalogo(
         url_imagem=conteiner.url_imagem,
     )
 
+def validar_conteiner_csgo_api_sem_item_catalogo(conteiner: ConteinerCatalogoDTO) -> None:
+    """Confere a fonte e a ausência de vínculo antes da resolução da variante."""
+    if conteiner.fonte != "csgo_api" or conteiner.item_catalogo_id is not None:
+        raise ValueError("O contêiner deve ser da CSGO-API e vir sem item comercial.")
+
 def persistir_conteiner_csgo_api_com_item_catalogo(
     conexao: Connection,
     conteiner: ConteinerCatalogoDTO,
@@ -55,8 +60,7 @@ def persistir_conteiner_csgo_api_com_item_catalogo(
     controla a transação e deve garantir um único escritor para o fluxo.
     """
 
-    if conteiner.fonte != "csgo_api" or conteiner.item_catalogo_id is not None:
-        raise ValueError("O contêiner deve ser da CSGO-API e vir sem item comercial.")
+    validar_conteiner_csgo_api_sem_item_catalogo(conteiner)
 
     item = obter_item_catalogo_por_variante_externa(
         conexao,
