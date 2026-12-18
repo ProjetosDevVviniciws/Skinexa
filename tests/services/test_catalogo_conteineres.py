@@ -1,9 +1,7 @@
 from unittest.mock import Mock, patch
 
 import pytest
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL
-from sqlalchemy.pool import NullPool
+from sqlalchemy import text
 
 from skinexa.database.queries.conteineres_catalogo import (
     contar_conteineres_catalogo,
@@ -191,90 +189,11 @@ def test_persistir_conteiner_nao_gerencia_transacao(
     mock_inserir.assert_called_once()
 
 @pytest.fixture
-def engine_catalogo_conteineres(tmp_path):
-    """Cria um catálogo SQLite isolado acessível em conexões independentes."""
-
-    engine = create_engine(
-        URL.create("sqlite+pysqlite", database=str(tmp_path / "conteineres.sqlite")),
-        poolclass=NullPool,
-    )
-    try:
-        with engine.begin() as conexao:
-            conexao.execute(text("""
-                CREATE TABLE itens_catalogo (
-                    id INTEGER PRIMARY KEY,
-                    app_id INTEGER NOT NULL,
-                    tipo_item TEXT NOT NULL,
-                    nome_mercado TEXT NOT NULL
-                )
-            """))
-            conexao.execute(text("""
-                CREATE TABLE variantes_itens_catalogo (
-                    fonte TEXT NOT NULL,
-                    id_externo TEXT NOT NULL,
-                    item_catalogo_id INTEGER NOT NULL
-                )
-            """))
-            conexao.execute(text("""
-                CREATE TABLE conteineres_catalogo (
-                    id INTEGER PRIMARY KEY,
-                    fonte TEXT NOT NULL,
-                    id_externo TEXT NOT NULL,
-                    item_catalogo_id INTEGER,
-                    nome TEXT NOT NULL,
-                    tipo_conteiner TEXT,
-                    url_imagem TEXT,
-                    criado_em TEXT,
-                    atualizado_em TEXT,
-                    UNIQUE (fonte, id_externo)
-                )
-            """))
-            conexao.execute(text("""
-                INSERT INTO itens_catalogo (id, app_id, tipo_item, nome_mercado)
-                VALUES
-                    (100, 730, 'caixa', 'CS:GO Weapon Case'),
-                    (200, 730, 'caixa', 'Gift Package'),
-                    (300, 440, 'caixa', 'Caixa de outro jogo'),
-                    (400, 730, 'adesivo', 'Sticker | Teste')
-            """))
-        yield engine
-    finally:
-        engine.dispose()
-
-@pytest.fixture
 def conexao_catalogo_conteineres(engine_catalogo_conteineres):
     """Fornece uma conexão transacional aos testes que usam um único contexto."""
 
     with engine_catalogo_conteineres.begin() as conexao:
         yield conexao
-
-@pytest.fixture
-def persistencia_conteiner_sqlite(monkeypatch):
-    """Substitui o upsert MySQL por uma gravação equivalente no SQLite."""
-
-    def persistir(conexao, **parametros):
-        consulta = text("""
-            INSERT INTO conteineres_catalogo (
-                fonte, id_externo, item_catalogo_id, nome, tipo_conteiner, url_imagem
-            )
-            VALUES (
-                :fonte, :id_externo, :item_catalogo_id, :nome, :tipo_conteiner, :url_imagem
-            )
-            ON CONFLICT (fonte, id_externo) DO UPDATE SET
-                item_catalogo_id = COALESCE(excluded.item_catalogo_id, item_catalogo_id),
-                nome = excluded.nome,
-                tipo_conteiner = COALESCE(excluded.tipo_conteiner, tipo_conteiner),
-                url_imagem = COALESCE(excluded.url_imagem, url_imagem)
-            RETURNING id
-        """)
-        return conexao.execute(consulta, parametros).scalar_one()
-
-    persistencia = Mock(side_effect=persistir)
-    monkeypatch.setattr(
-        "skinexa.services.catalogo.conteineres.inserir_ou_atualizar_conteiner_catalogo",
-        persistencia,
-    )
-    return persistencia
 
 def inserir_variante(
     conexao, item_catalogo_id, *, fonte="csgo_api", id_externo="crate-4001",
