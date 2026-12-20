@@ -10,7 +10,12 @@ Skinexa 1.0 — Em desenvolvimento.
 
 ## Baseline de testes
 
-- O baseline vigente da associação do contêiner ao seu item comercial (6.3.3.7) é de **861 testes aprovados** em 14,18 s, sem falhas, na regressão da implementação corrigida. A execução via `poetry run python -B -X utf8 -` chamou `pytest.main(['-q', '-p', 'no:cacheprovider'])`, com SQLite em memória na configuração da aplicação, carregamento do `.env` desativado e bloqueio de sockets e conexões PyMySQL no processo do Pytest.
+- O baseline vigente da orquestração dos contêineres da CSGO-API (6.3.3.7) é de **888 testes aprovados** em 17,94 s na regressão completa da segunda revisão independente, com **120 testes direcionados aprovados** em 7,90 s. O desenvolvedor confirmou os resultados e aprovou a implementação.
+- Na implementação corrigida, sobre a base `ca4f414`, foram **120 testes direcionados aprovados** em 12,28 s e **888 testes aprovados** na regressão completa em 13,80 s. A seleção incluiu orquestração, associação, DTO, normalizador e queries de variantes e contêineres. A execução via `poetry run python -B -X utf8 -` chamou o Pytest com `-q -p no:cacheprovider`, SQLite na configuração da aplicação, carregamento do `.env` desativado e bloqueio de sockets e conexões PyMySQL no processo do Pytest.
+
+### Baselines anteriores
+
+- O baseline anterior da associação do contêiner ao seu item comercial (6.3.3.7) foi de **861 testes aprovados** em 14,18 s, sem falhas, na regressão da implementação corrigida. A execução via `poetry run python -B -X utf8 -` chamou `pytest.main(['-q', '-p', 'no:cacheprovider'])`, com SQLite em memória na configuração da aplicação, carregamento do `.env` desativado e bloqueio de sockets e conexões PyMySQL no processo do Pytest.
 - A implementação corrigida teve **85 testes direcionados aprovados** em 8,24 s, sem falhas, com a mesma configuração e seleção dos testes das queries de variantes e contêineres, do serviço de contêineres e do normalizador de contêineres.
 - O desenvolvedor confirmou a revisão independente final com **122 testes direcionados aprovados** em 8,61 s e **861 testes aprovados** na regressão completa em 13,94 s, sem falhas.
 - O baseline anterior, da Tarefa 008C, foi de **844 testes aprovados** em 5,08 s, sem falhas. Regressão no Poetry com `pytest.main(['-p', 'no:cacheprovider'])` e bloqueio explícito de rede externa e conexões PyMySQL no processo de teste.
@@ -242,11 +247,10 @@ novos ambientes como pendência de deploy.
 
 ## Próxima tarefa
 
-**Etapa 6.3.3.7 — Concluir a orquestração dos contêineres da CSGO-API.**
+**Etapa 6.3.3.7 — Concluir a orquestração dos conteúdos dos contêineres.**
 
 É o primeiro item pendente de agrupamentos adicionais e contêineres no
 [roadmap](ROADMAP.md#6337-agrupamentos-adicionais-e-contêineres).
-A orquestração dos conteúdos também permanece pendente.
 
 ### Histórico recente
 
@@ -267,6 +271,7 @@ A orquestração dos conteúdos também permanece pendente.
 - [x] Tarefa 009: 135 testes direcionados e 830 na suíte completa, com rede externa e MySQL bloqueados.
 - [x] Consolidação posterior da importação de coleções: removidas as três entradas que recebiam registros brutos. A validação e a ordenação permanecem no fluxo do CLI. A regressão foi de 800 testes com rede externa e MySQL bloqueados.
 - [x] O desenvolvedor aprovou a associação do contêiner ao seu item comercial (6.3.3.7) após a revisão independente confirmar a correção das mensagens esperadas pelos testes, a inclusão da cobertura transacional e a remoção de espaços ao fim de linhas. `git diff --check HEAD` passou.
+- [x] O desenvolvedor aprovou a orquestração dos contêineres (6.3.3.7). A segunda revisão independente confirmou a resolução dos achados sobre a validação antes da transação e o alcance das falhas de liberação expostas pelo SQLAlchemy. A cobertura complementar verificou a identidade dos DTOs após a substituição de um elemento da lista. Passaram `git diff --check HEAD` e as verificações de sintaxe, espaços e docstrings de teste nos três arquivos novos.
 
 ## Pendências técnicas imediatas
 
@@ -299,7 +304,7 @@ A execução do upsert MySQL e a validação empírica no InnoDB seguem pendente
 
 ## Demais pendências da etapa 6.3.3
 
-- [ ] Orquestrar importação de contêineres.
+- [x] Orquestrar a importação de contêineres em lotes preparados e validados globalmente. [Contrato da importação](IMPORTS.md#orquestração-dos-contêineres-da-csgo-api)
 - [ ] Orquestrar conteúdos dos contêineres.
 - [x] Implementar prévia, confirmação explícita e lotes de 100 registros no fluxo operacional.
 - [x] Limitar a recuperação na abertura a três tentativas totais por lote.
