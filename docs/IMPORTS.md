@@ -254,6 +254,40 @@ A execução do upsert no MySQL/InnoDB segue pendente de validação empírica.
 O alcance da cobertura automatizada está na
 [estratégia de testes](TESTING.md#testes-transacionais).
 
+## Orquestração dos contêineres da CSGO-API
+
+No [serviço de importação](../src/skinexa/services/catalogo/importacao_conteineres.py),
+`preparar_lotes_conteineres_csgo_api()` recebe a lista completa de registros
+da categoria `caixas`. Em memória, normaliza cada registro e verifica a
+unicidade do par `(fonte, id_externo)` após a normalização. Um erro no último
+registro, inclusive uma identidade repetida, impede a entrega do primeiro
+lote. Após validar todo o conjunto, o serviço ordena os DTOs por esse par e
+devolve uma lista de tuplas de até 100 contêineres. A lista vazia gera zero lotes.
+
+`importar_lote_conteineres_preparados_csgo_api_transacional()` recebe um lote
+proveniente dessa preparação global. Antes de abrir a transação, materializa
+os DTOs em uma tupla, verifica o limite de 100 e os tipos dos elementos e
+usa a mesma validação do serviço de associação para exigir em cada DTO a
+fonte `csgo_api` e `item_catalogo_id` igual a `None`. Um DTO incompatível
+impede a abertura da conexão e a persistência de qualquer registro do lote.
+Um lote vazio retorna `{"conteineres_processados": 0}` sem acessar o banco.
+
+Com **um único escritor**, cada lote não vazio usa uma transação independente
+e uma única conexão. O serviço entrega os mesmos DTOs validados, em ordem,
+a `persistir_conteiner_csgo_api_com_item_catalogo()`. A resolução da variante
+e a verificação do vínculo existente ocorrem nessa transação. Uma falha de
+processamento aciona o rollback do lote, preservando os lotes já confirmados.
+A reexecução com o mesmo ID interno e a preservação do vínculo comercial
+foram verificadas com um upsert equivalente em SQLite. [Testes da orquestração](TESTING.md#orquestração-dos-contêineres)
+
+O resumo `conteineres_processados` inclui registros reencontrados e só é
+devolvido após o contexto transacional encerrar sem expor exceção. O serviço
+propaga as exceções expostas por esse contexto. O pool do SQLAlchemy pode
+tratar falhas internas no reset da conexão sem propagá-las ao serviço.
+Uma falha de liberação pode ocorrer após uma gravação confirmada, e a perda
+da resposta ao commit pode deixar o resultado incerto. A importação de
+contêineres não faz retry automático nem reconciliação de `COMMIT`.
+
 ## Pendências
 
 - [x] Prévia, confirmação explícita, lotes de 100 e relatório consolidado.
@@ -263,4 +297,4 @@ O alcance da cobertura automatizada está na
 - [x] Reconciliação de `COMMIT` incerto com testes automatizados (Tarefa 008C).
 - [ ] Avaliar retry após falha durante o processamento no MySQL, deadlocks e timeouts de bloqueio.
 - [ ] Validação de concorrência, rollback e repetição de lotes no InnoDB.
-- [ ] Orquestração de contêineres e conteúdos.
+- [ ] Orquestração dos conteúdos dos contêineres.
