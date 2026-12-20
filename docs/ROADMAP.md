@@ -252,7 +252,7 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [x] Enriquecimento inicial das coleções
 - [x] Diagnóstico das fontes e categorias
 - [x] Modelagem relacional
-- [ ] Integração e normalização — **parcialmente implementadas**. O fluxo operacional de coleções foi implementado e testado. Restam a orquestração dos demais agrupamentos e as verificações de encerramento da etapa
+- [ ] Integração e normalização — **parcialmente implementadas**. O fluxo operacional de coleções e o serviço de orquestração dos contêineres foram implementados e testados. Restam a orquestração dos conteúdos e as verificações de encerramento da etapa
 - [ ] Enriquecimento de outros agrupamentos
 - [ ] Testes e validação — **testes unitários, do wrapper e do fluxo operacional de coleções disponíveis**. Restam verificações operacionais complementares e a validação empírica no InnoDB, adiada para reavaliação na estabilização
 
@@ -340,7 +340,7 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 ##### 6.3.3.7 Agrupamentos adicionais e contêineres
 
 - [x] Implementar associações necessárias às demais categorias de itens, vinculando o próprio contêiner da CSGO-API ao seu item comercial. [Contrato da associação](IMPORTS.md#associação-do-contêiner-ao-seu-item-comercial)
-- [ ] Concluir a orquestração dos contêineres da CSGO-API
+- [x] Concluir a orquestração dos contêineres da CSGO-API. [Contrato da importação por lote](IMPORTS.md#orquestração-dos-contêineres-da-csgo-api)
 - [ ] Concluir a orquestração dos conteúdos dos contêineres
 - [ ] Validar resolução dos itens comerciais associados aos contêineres
 - [ ] Proteger integridade e idempotência dos vínculos
