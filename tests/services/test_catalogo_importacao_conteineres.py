@@ -66,13 +66,13 @@ def test_preparar_lotes_ordena_sem_alterar_entrada(quantidade, tamanhos, monkeyp
 
 def test_preparar_lotes_rejeita_erro_apos_limite(ultimo, erro, mensagem):
     """Uma falha no registro 101 impede que o primeiro lote seja devolvido."""
-    
+
     with pytest.raises(erro, match=mensagem):
         preparar_lotes([*registros_caixas(100), ultimo])
 
 def test_preparar_lotes_exige_lista():
     """Rejeita uma entrada global de consumo único antes de iterá-la."""
-    
+
     with pytest.raises(TypeError, match="lista"):
         preparar_lotes(iter(registros_caixas(1)))
 
@@ -92,7 +92,7 @@ def test_preparar_lotes_exige_lista():
 
 def test_importar_lote_rejeita_entrada_direta_invalida(lote):
     """Recusa formatos impróprios e elementos brutos antes de abrir a transação."""
-    
+
     engine = Mock(spec=Engine)
     with pytest.raises(TypeError):
         importar_lote(engine, lote)
@@ -106,7 +106,7 @@ def test_importar_lote_rejeita_ultimo_dto_incompativel(
     fonte, item_catalogo_id, monkeypatch
 ):
     """Rejeita o lote antes de abrir conexão ou persistir o primeiro DTO válido."""
-    
+
     primeiro, ultimo = preparar_lotes(registros_caixas(2))[0]
     ultimo = replace(ultimo, fonte=fonte, item_catalogo_id=item_catalogo_id)
     engine = Mock(spec=Engine)
@@ -129,7 +129,7 @@ def test_importar_lote_rejeita_ultimo_dto_incompativel(
 
 def test_importar_lote_respeita_limites_sem_transacao():
     """Devolve zero para lote vazio e rejeita 101 DTOs sem acessar o banco."""
-    
+
     engine = Mock(spec=Engine)
     assert importar_lote(engine, ()) == {"conteineres_processados": 0}
     with pytest.raises(ValueError, match="no máximo 100"):
@@ -153,7 +153,7 @@ def test_importar_lote_verifica_tamanho_efetivamente_processado():
 
 def test_importar_lote_preserva_ordem_e_conexao(monkeypatch):
     """Usa uma transação e entrega cada DTO ao serviço unitário na ordem recebida."""
-    
+
     engine = Mock(spec=Engine)
 
     conexao = object()
@@ -172,7 +172,7 @@ def test_importar_lote_preserva_ordem_e_conexao(monkeypatch):
 
 def test_importar_lote_preserva_dtos_validados_se_lista_mudar_na_abertura(monkeypatch):
     """Persiste os mesmos objetos validados se a lista trocar um DTO por outro de igual valor."""
-    
+
     originais = preparar_lotes(registros_caixas(2))[0]
     lote = list(originais)
     conexao = object()
@@ -206,7 +206,7 @@ def test_importar_lote_preserva_dtos_validados_se_lista_mudar_na_abertura(monkey
 
 def test_importar_lote_propaga_falha_de_abertura(monkeypatch):
     """Uma falha ao obter a conexão interrompe o lote antes do primeiro registro."""
-    
+
     engine = Mock(spec=Engine)
     erro = RuntimeError("Falha na abertura")
     engine.begin.side_effect = erro
@@ -228,7 +228,7 @@ def test_importar_lote_propaga_falha_de_rollback(
     monkeypatch,
 ):
     """Mantém o erro de processamento no contexto quando o rollback também falha."""
-    
+
     engine = engine_catalogo_conteineres
     erro_processamento = RuntimeError("Falha no processamento")
     erro_rollback = RuntimeError("Falha no rollback")
@@ -256,7 +256,7 @@ def test_importar_lote_propaga_falha_de_rollback(
     persistir.assert_called_once()
 
 @pytest.mark.parametrize(
-    "fase", 
+    "fase",
     ["commit", "Connection.close()"]
 )
 
@@ -267,7 +267,7 @@ def test_importar_lote_falha_apos_gravacao_efetivada(
     fase,
 ):
     """Propaga o erro exposto pelo commit ou por Connection.close() após a gravação."""
-    
+
     engine = engine_catalogo_conteineres
     erro = RuntimeError(f"Falha na fase de {fase}")
     if fase == "commit":
@@ -295,7 +295,7 @@ def test_importar_lote_associa_e_preserva_id_na_reexecucao(
     persistencia_conteiner_sqlite,
 ):
     """Importa a caixa com seu item e preserva o ID e o vínculo se a variante desaparecer."""
-    
+
     engine = engine_catalogo_conteineres
     registros = registros_caixas(1)
     registros[0]["contains"] = [{"id": "skin-1", "name": "Skin"}]
@@ -326,7 +326,7 @@ def test_importar_lote_reverte_somente_lote_com_conflito(
     persistencia_conteiner_sqlite,
 ):
     """Um conflito após a primeira escrita do segundo lote preserva todo o primeiro."""
-    
+
     engine = engine_catalogo_conteineres
     primeiro, segundo = preparar_lotes(registros_caixas(102))
     with engine.begin() as conexao:
