@@ -19,14 +19,14 @@ from skinexa.services.catalogo.importacao_conteineres import (
 
 def registros_caixas(quantidade):
     """Gera identidades cuja ordenação textual acompanha a numérica."""
-    
+
     return [
         {"id": f"crate-{numero:03}", "name": f"Caixa {numero}"}
         for numero in range(quantidade)
     ]
 
 @pytest.mark.parametrize(
-    "quantidade, tamanhos", 
+    "quantidade, tamanhos",
     [
         (0, []), (1, [1]), (100, [100]), (101, [100, 1])
     ]
@@ -34,7 +34,7 @@ def registros_caixas(quantidade):
 
 def test_preparar_lotes_ordena_sem_alterar_entrada(quantidade, tamanhos, monkeypatch):
     """Prepara todos os registros uma vez, sem banco, e materializa lotes ordenados."""
-    
+
     registros = list(reversed(registros_caixas(quantidade)))
     antes = deepcopy(registros)
     normalizar = Mock(wraps=importacao_conteineres.normalizar_conteiner_csgo_api)
