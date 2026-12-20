@@ -173,6 +173,26 @@ a ordem das chamadas, a persistência simulada e o tratamento de falhas.
 O SQLite testa a fronteira transacional com dados de teste. Nenhum deles
 reproduz integralmente os bloqueios e o isolamento do InnoDB.
 
+### Orquestração dos contêineres
+
+Os [testes da importação](../tests/services/test_catalogo_importacao_conteineres.py)
+verificam em memória a ordenação, o limite de 100 e a rejeição do conjunto
+inteiro quando o registro 101 é inválido ou repete uma identidade normalizada.
+Com mocks, verificam que um DTO incompatível na última posição resulta em
+zero chamadas a `begin()`, `connect()` e à persistência. A substituição de um
+elemento da lista durante a abertura da transação verifica, por identidade,
+que os objetos persistidos são exatamente os que passaram pela validação.
+
+As suítes de associação e importação compartilham o engine SQLite temporário
+e o upsert equivalente nas [fixtures de contêineres](../tests/services/conftest.py).
+Uma leitura independente verifica a idempotência lógica na reexecução
+(mesmo ID e vínculo) e, diante de conflito após uma escrita no segundo lote,
+o rollback integral desse lote e a preservação dos 100 registros do primeiro.
+Falhas simuladas na resposta ao commit e em `Connection.close()` verificam a
+propagação do erro exposto e permitem observar a gravação já efetivada.
+Continuam pendentes no MySQL/InnoDB a execução do upsert nativo, o isolamento
+efetivo, os bloqueios, a concorrência e as desconexões reais.
+
 ## Validação futura em MySQL/InnoDB
 
 A etapa atual usa Pytest, mocks, SQLite temporário quando aplicável
