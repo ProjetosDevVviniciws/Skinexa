@@ -252,9 +252,9 @@ Nova etapa — após 6.3.1 e antes de 6.8.
 - [x] Enriquecimento inicial das coleções
 - [x] Diagnóstico das fontes e categorias
 - [x] Modelagem relacional
-- [ ] Integração e normalização — **parcialmente implementadas**. O fluxo operacional de coleções e o serviço de orquestração dos contêineres foram implementados e testados. Restam a orquestração dos conteúdos e as verificações de encerramento da etapa
-- [ ] Enriquecimento de outros agrupamentos
-- [ ] Testes e validação — **testes unitários, do wrapper e do fluxo operacional de coleções disponíveis**. Restam verificações operacionais complementares e a validação empírica no InnoDB, adiada para reavaliação na estabilização
+- [ ] Integração e normalização — **parcialmente implementadas**. O fluxo operacional de coleções e a orquestração integrada de contêineres e conteúdos foram implementados e testados. Restam os scripts operacionais dos demais agrupamentos e as verificações de encerramento da etapa
+- [ ] Enriquecimento de outros agrupamentos — serviços de contêineres e conteúdos concluídos. A execução operacional permanece pendente
+- [ ] Testes e validação — **testes unitários, transacionais e do fluxo operacional de coleções disponíveis**, incluindo os serviços de contêineres e conteúdos. Restam verificações operacionais complementares e a validação empírica no InnoDB, adiada para reavaliação na estabilização
 
 ##### 6.3.3.1 Diagnóstico e modelagem relacional
 
@@ -341,10 +341,18 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 
 - [x] Implementar associações necessárias às demais categorias de itens, vinculando o próprio contêiner da CSGO-API ao seu item comercial. [Contrato da associação](IMPORTS.md#associação-do-contêiner-ao-seu-item-comercial)
 - [x] Concluir a orquestração dos contêineres da CSGO-API. [Contrato da importação por lote](IMPORTS.md#orquestração-dos-contêineres-da-csgo-api)
-- [ ] Concluir a orquestração dos conteúdos dos contêineres
-- [ ] Validar resolução dos itens comerciais associados aos contêineres
-- [ ] Proteger integridade e idempotência dos vínculos
-- [ ] Adicionar testes dos novos fluxos
+- [x] Concluir a orquestração dos conteúdos dos contêineres. [Contrato integrado](IMPORTS.md#orquestração-integrada-dos-conteúdos-dos-contêineres)
+- [x] Validar resolução dos itens comerciais associados aos contêineres. Cobertura da associação e da orquestração integrada com mocks e SQLite
+- [x] Proteger integridade e idempotência dos vínculos no contrato lógico, sob a premissa de escritor único, com evidências em mocks e SQLite
+- [x] Adicionar testes dos novos fluxos. Regressão completa com **984 testes aprovados** na revisão independente final. [Cobertura](TESTING.md#orquestração-integrada-dos-conteúdos-dos-contêineres)
+
+**Situação: concluída no escopo funcional**, com aprovação definitiva do
+desenvolvedor e atendimento aos seis itens acima. O histórico de validação
+consta em [STATUS.md](STATUS.md#baseline-de-testes). A confirmação das
+[propriedades físicas do esquema](DATABASE.md#requisitos-para-a-importação-integrada)
+é requisito para a futura execução operacional. As validações empíricas
+permanecem pendentes em 6.3.3.6 e a integração remota segue o fluxo de CI
+documentado em [TESTING.md](TESTING.md#integração-contínua).
 
 ##### 6.3.3.8 Scripts operacionais de importação
 
@@ -370,9 +378,9 @@ múltiplos escritores. A etapa atual segue a [estratégia de testes](TESTING.md)
 - [x] Criar testes da entrada transacional com SQLite temporário
 - [x] Executar a regressão completa da Tarefa 004: **807 testes aprovados**. Histórico em [STATUS.md](STATUS.md).
 - [x] Executar a regressão da Tarefa 009 e da consolidação do serviço: **830** e **800 testes aprovados**, respectivamente.
-- [ ] Completar testes específicos de contêineres, conteúdos e associações adicionais conforme a nova orquestração
+- [x] Completar testes específicos de contêineres, conteúdos e associações adicionais conforme a nova orquestração. [Evidências](TESTING.md#orquestração-integrada-dos-conteúdos-dos-contêineres)
 - [x] Validar prévia, confirmação, lotes, interrupção após falha e consolidação com testes automatizados
-- [ ] Verificar idempotência lógica e rollback do fluxo operacional com mocks e SQLite quando aplicável
+- [ ] Verificar idempotência lógica e rollback do fluxo operacional com mocks e SQLite quando aplicável. Os serviços integrados de contêineres e conteúdos já possuem essa cobertura transacional. A verificação operacional dos demais agrupamentos depende de 6.3.3.8
 - [ ] Encerrar a etapa 6.3.3 após as verificações da etapa atual. A validação empírica do MySQL permanece registrada na etapa 6.3.3.6
 
 ### 6.4 Backend
