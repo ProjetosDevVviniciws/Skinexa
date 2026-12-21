@@ -55,7 +55,7 @@ def _validar_tipo_conteiner(valor: Any) -> None:
 
 def validar_campos_conteiner_csgo_api(conteiner: ConteinerCatalogoDTO) -> None:
     """Valida os atributos normalizados que independem do banco de dados."""
-    
+
     _validar_id_externo(conteiner.id_externo)
     _validar_nome(conteiner.nome)
     _validar_tipo_conteiner(conteiner.tipo_conteiner)
