@@ -503,13 +503,13 @@ def test_normalizar_conteudo_nao_modifica_registro():
     assert registro == original
 
 @pytest.mark.parametrize(
-    "tipo", 
+    "tipo",
     ["contains", "contains_rare"]
 )
 
 def test_normalizar_conteudo_sem_vinculo_preserva_contrato_do_normalizador(tipo):
     """Normaliza sem ID interno e produz o DTO anterior ao vincular o ID efetivo."""
-    
+
     registro = criar_registro_conteudo_csgo_api(
         id_externo=" skin-1 ",
         nome=" Skin ",
@@ -534,7 +534,7 @@ def test_normalizar_conteudo_sem_vinculo_preserva_contrato_do_normalizador(tipo)
 
 def test_normalizador_conteudo_preserva_ordem_de_validacao():
     """Mantém a prioridade de validação do registro, ID interno e dados externos."""
-    
+
     with pytest.raises(
         ErroNormalizacaoConteudoCSGOAPI, match="Registro de conteúdo inválido"
     ):
