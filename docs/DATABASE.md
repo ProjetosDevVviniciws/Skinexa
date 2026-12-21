@@ -139,6 +139,28 @@ Representa conteúdos associados aos contêineres.
 Confirme colunas, chaves e constraints no esquema instalado antes de
 documentar definições além das verificadas.
 
+### Requisitos para a importação integrada
+
+A [orquestração integrada](IMPORTS.md#orquestração-integrada-dos-conteúdos-dos-contêineres)
+estabelece identidades lógicas para contêineres e conteúdos. A fixture
+SQLite modela as chaves únicas esperadas pelos upserts. A confirmação
+das seguintes propriedades físicas no MySQL é obrigatória antes da futura
+execução operacional da importação integrada:
+
+- Identidade única dos contêineres por `(fonte, id_externo)`.
+- Identidade única dos conteúdos por `(conteiner_catalogo_id, fonte, id_externo_conteudo, tipo_conteudo)`.
+- Integridade referencial entre `conteudos_conteineres_catalogo` e `conteineres_catalogo`.
+- Compatibilidade dos tipos, tamanhos e collations das colunas de identidade.
+- Ausência de constraints de unicidade incompatíveis com as identidades lógicas.
+- Utilização do InnoDB nas tabelas envolvidas.
+
+Essas propriedades permanecem pendentes de confirmação no esquema instalado.
+Uma divergência pode comprometer a identidade, os vínculos e a idempotência
+dos upserts. O desenvolvedor realiza a inspeção conforme a política de
+gerenciamento do banco. A execução do upsert nativo e as demais validações
+empíricas no InnoDB permanecem tratadas em
+[TESTING.md](TESTING.md#validação-futura-em-mysqlinnodb).
+
 ## Consultas por skin_id
 
 Funções relevantes:
@@ -158,7 +180,7 @@ pela consulta bloqueante, evitando uma segunda leitura sem bloqueio.
 
 - Uma transação por lote de importação.
 - A mesma `Connection` atende ao bloqueio, à leitura e à persistência de coleções.
-- O wrapper usa `engine.begin()` e chama `commit()` explicitamente, com rollback em falhas de processamento. A camada operacional pode reconciliar desconexões previstas no `COMMIT` por leitura independente no mesmo destino. Consulte o [contrato de importação](IMPORTS.md#reconciliação-de-commit-incerto).
+- O wrapper de coleções usa `engine.begin()` e chama `commit()` explicitamente, com rollback em falhas de processamento. A camada operacional pode reconciliar desconexões previstas no `COMMIT` por leitura independente no mesmo destino. Consulte o [contrato de importação](IMPORTS.md#reconciliação-de-commit-incerto).
 - As queries da importação recebem a conexão do chamador e deixam a transação sob seu controle.
 
 ## Concorrência
