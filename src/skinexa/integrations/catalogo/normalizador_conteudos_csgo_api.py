@@ -77,7 +77,7 @@ def _obter_indice_pintura(
 
 def validar_id_conteiner_catalogo(conteiner_catalogo_id: int) -> None:
     """Exige o ID interno positivo do contêiner associado."""
-    
+
     if (
         not isinstance(conteiner_catalogo_id, int)
         or isinstance(conteiner_catalogo_id, bool)
@@ -128,7 +128,7 @@ def validar_conteudo_preparado_csgo_api(
     conteudo: ConteudoConteinerPreparadoDTO,
 ) -> None:
     """Valida todos os campos de um conteúdo preparado da CSGO-API."""
-    
+
     if not isinstance(conteudo.fonte, str) or conteudo.fonte != FONTE_CSGO_API:
         raise ErroNormalizacaoConteudoCSGOAPI("O conteúdo deve ser da CSGO-API.")
     _validar_tipo_conteudo(conteudo.tipo_conteudo)
@@ -180,7 +180,7 @@ def normalizar_conteudo_csgo_api_sem_vinculo(
     tipo_conteudo: str,
 ) -> ConteudoConteinerPreparadoDTO:
     """Normaliza um conteúdo antes da resolução do ID interno do contêiner."""
-    
+
     _validar_registro(registro)
     return _normalizar_dados_conteudo(registro, tipo_conteudo)
 
@@ -190,7 +190,7 @@ def vincular_conteudo_preparado_ao_conteiner(
     conteiner_catalogo_id: int,
 ) -> ConteudoConteinerCatalogoDTO:
     """Constrói o DTO de persistência com o ID interno do contêiner."""
-    
+
     validar_id_conteiner_catalogo(conteiner_catalogo_id)
     return ConteudoConteinerCatalogoDTO(
         conteiner_catalogo_id=conteiner_catalogo_id,
@@ -216,7 +216,7 @@ def normalizar_conteudo_csgo_api(
     O identificador interno do contêiner deve ser
     previamente resolvido pela camada de serviço.
     """
-    
+
     _validar_registro(registro)
     validar_id_conteiner_catalogo(conteiner_catalogo_id)
     conteudo = _normalizar_dados_conteudo(registro, tipo_conteudo)
