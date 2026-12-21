@@ -10,11 +10,16 @@ Skinexa 1.0 — Em desenvolvimento.
 
 ## Baseline de testes
 
-- O baseline vigente da orquestração dos contêineres da CSGO-API (6.3.3.7) é de **888 testes aprovados** em 17,94 s na regressão completa da segunda revisão independente, com **120 testes direcionados aprovados** em 7,90 s. O desenvolvedor confirmou os resultados e aprovou a implementação.
-- Na implementação corrigida, sobre a base `ca4f414`, foram **120 testes direcionados aprovados** em 12,28 s e **888 testes aprovados** na regressão completa em 13,80 s. A seleção incluiu orquestração, associação, DTO, normalizador e queries de variantes e contêineres. A execução via `poetry run python -B -X utf8 -` chamou o Pytest com `-q -p no:cacheprovider`, SQLite na configuração da aplicação, carregamento do `.env` desativado e bloqueio de sockets e conexões PyMySQL no processo do Pytest.
+- O baseline vigente da orquestração integrada dos conteúdos dos contêineres da CSGO-API (6.3.3.7) é de **984 testes aprovados** em 31,55 s na regressão completa da revisão independente final, com **313 testes direcionados aprovados** em 29,85 s. O desenvolvedor aprovou definitivamente a implementação.
+- Na implementação, foram **313 testes direcionados aprovados** em 18,52 s e **984 testes aprovados** na regressão completa em 25,60 s. O acréscimo sobre o baseline anterior de 888 é de **96 casos aprovados**, com 24 funções de teste novas, uma aprimorada e nenhuma removida.
+- A revisão independente avaliou os nove arquivos pendentes sobre o `HEAD` `13eb9d3` da branch `feat/agrupamentos-adicionais-conteineres`. A execução via `poetry run python -B -X utf8 -` chamou o Pytest com `-q -p no:cacheprovider`, SQLite na configuração da aplicação, chave fictícia, carregamento do `.env` desativado e bloqueio de sockets e conexões PyMySQL no processo do Pytest.
+- A revisão confirmou o atendimento aos critérios de aceite, a preservação dos contratos anteriormente aprovados, a ausência de problemas concretos, a aprovação de `git diff --check HEAD` e `git diff --check main` e a ausência de trailing whitespace nos nove arquivos da implementação.
+- Além da suíte permanente, a revisão comparou os normalizadores com o `HEAD` em 678 cenários de contêineres e 1.158 de conteúdos, sem divergências. Duas verificações transacionais complementares em SQLite foram aprovadas, cobrindo falha anterior à efetivação do commit e falha interna tratada no reset do pool. Esses cenários adicionais não foram incorporados à suíte permanente nesta entrega. Veja o [alcance da cobertura](TESTING.md#orquestração-integrada-dos-conteúdos-dos-contêineres).
 
 ### Baselines anteriores
 
+- O baseline anterior da orquestração dos contêineres da CSGO-API (6.3.3.7) foi de **888 testes aprovados** em 17,94 s na regressão completa da segunda revisão independente, com **120 testes direcionados aprovados** em 7,90 s. O desenvolvedor confirmou os resultados e aprovou a implementação.
+- Na implementação corrigida, sobre a base `ca4f414`, foram **120 testes direcionados aprovados** em 12,28 s e **888 testes aprovados** na regressão completa em 13,80 s. A seleção incluiu orquestração, associação, DTO, normalizador e queries de variantes e contêineres. A execução via `poetry run python -B -X utf8 -` chamou o Pytest com `-q -p no:cacheprovider`, SQLite na configuração da aplicação, carregamento do `.env` desativado e bloqueio de sockets e conexões PyMySQL no processo do Pytest.
 - O baseline anterior da associação do contêiner ao seu item comercial (6.3.3.7) foi de **861 testes aprovados** em 14,18 s, sem falhas, na regressão da implementação corrigida. A execução via `poetry run python -B -X utf8 -` chamou `pytest.main(['-q', '-p', 'no:cacheprovider'])`, com SQLite em memória na configuração da aplicação, carregamento do `.env` desativado e bloqueio de sockets e conexões PyMySQL no processo do Pytest.
 - A implementação corrigida teve **85 testes direcionados aprovados** em 8,24 s, sem falhas, com a mesma configuração e seleção dos testes das queries de variantes e contêineres, do serviço de contêineres e do normalizador de contêineres.
 - O desenvolvedor confirmou a revisão independente final com **122 testes direcionados aprovados** em 8,61 s e **861 testes aprovados** na regressão completa em 13,94 s, sem falhas.
@@ -77,6 +82,8 @@ das imagens futuras do runner.
 Os resultados acima registram a validação inicial do workflow. O baseline
 vigente está em [Baseline de testes](#baseline-de-testes).
 As validações empíricas no MySQL/InnoDB continuam pendentes.
+A integração remota das alterações de 6.3.3.7 permanece pendente das
+verificações do job `Testes` no PR para `main` e no push após o merge.
 
 ## Concluído nesta etapa
 
@@ -108,6 +115,13 @@ As validações empíricas no MySQL/InnoDB continuam pendentes.
 - [x] Resolver o item comercial do próprio contêiner pela identidade externa da variante e persistir a associação pelo [serviço com transação controlada pelo chamador](IMPORTS.md#associação-do-contêiner-ao-seu-item-comercial).
 - [x] Preservar o vínculo existente na ausência de variante e rejeitar divergências antes do upsert.
 - [x] Verificar os critérios de aceite com [testes unitários e transacionais](TESTING.md#testes-transacionais), incluindo rollback após a persistência, visibilidade após commit e preservação do ID em outra transação.
+
+### Agrupamentos adicionais e contêineres (6.3.3.7)
+
+- [x] Orquestrar contêineres e conteúdos em lotes preparados e validados globalmente, conforme o [contrato integrado](IMPORTS.md#orquestração-integrada-dos-conteúdos-dos-contêineres).
+- [x] Validar a resolução do item comercial do próprio contêiner e a associação dos conteúdos pelo ID interno retornado pela persistência.
+- [x] Verificar integridade lógica, idempotência, preservação de vínculos e atomicidade do lote integrado com mocks e SQLite, sob a premissa de escritor único.
+- [x] Completar os testes específicos dos fluxos e obter a aprovação final do desenvolvedor. Etapa 6.3.3.7 funcionalmente concluída, com regressão de 984 testes aprovados.
 
 ### Otimização das consultas
 
@@ -247,10 +261,12 @@ novos ambientes como pendência de deploy.
 
 ## Próxima tarefa
 
-**Etapa 6.3.3.7 — Concluir a orquestração dos conteúdos dos contêineres.**
+**Etapa 6.3.3.8 — Planejar scripts operacionais dos demais agrupamentos com os mesmos controles de execução.**
 
-É o primeiro item pendente de agrupamentos adicionais e contêineres no
-[roadmap](ROADMAP.md#6337-agrupamentos-adicionais-e-contêineres).
+É o próximo item pendente no [roadmap](ROADMAP.md#6338-scripts-operacionais-de-importação),
+após a conclusão funcional de 6.3.3.7. A confirmação do
+[esquema instalado no MySQL](DATABASE.md#requisitos-para-a-importação-integrada)
+é obrigatória antes da futura execução operacional da importação integrada.
 
 ### Histórico recente
 
@@ -272,13 +288,15 @@ novos ambientes como pendência de deploy.
 - [x] Consolidação posterior da importação de coleções: removidas as três entradas que recebiam registros brutos. A validação e a ordenação permanecem no fluxo do CLI. A regressão foi de 800 testes com rede externa e MySQL bloqueados.
 - [x] O desenvolvedor aprovou a associação do contêiner ao seu item comercial (6.3.3.7) após a revisão independente confirmar a correção das mensagens esperadas pelos testes, a inclusão da cobertura transacional e a remoção de espaços ao fim de linhas. `git diff --check HEAD` passou.
 - [x] O desenvolvedor aprovou a orquestração dos contêineres (6.3.3.7). A segunda revisão independente confirmou a resolução dos achados sobre a validação antes da transação e o alcance das falhas de liberação expostas pelo SQLAlchemy. A cobertura complementar verificou a identidade dos DTOs após a substituição de um elemento da lista. Passaram `git diff --check HEAD` e as verificações de sintaxe, espaços e docstrings de teste nos três arquivos novos.
+- [x] O desenvolvedor aprovou definitivamente a orquestração integrada dos conteúdos dos contêineres (6.3.3.7), após revisão independente sem problemas concretos ou impedimentos técnicos. Os resultados da suíte permanente e das verificações complementares constam no [baseline de testes](#baseline-de-testes).
 
 ## Pendências técnicas imediatas
 
 - [x] Auditar estaticamente as transações e os bloqueios.
 - [x] Identificar riscos concretos de concorrência.
 - [x] Corrigir a segunda leitura dos itens após o bloqueio.
-- [x] Confirmar constraints e FKs instaladas no MySQL.
+- [x] Confirmar constraints e FKs instaladas no MySQL para o fluxo de coleções.
+- [ ] Confirmar as propriedades físicas do esquema para a [importação integrada de contêineres e conteúdos](DATABASE.md#requisitos-para-a-importação-integrada) antes da futura execução operacional.
 - [x] Verificar isolamento global e da sessão Workbench.
 - [x] Implementar ordenação determinística das coleções.
 - [x] Revisar estaticamente o alcance dos bloqueios no JOIN com FOR UPDATE.
@@ -298,14 +316,17 @@ abertura e no `COMMIT` e do comportamento do pool sob essas falhas.
 A [estratégia de testes](TESTING.md) separa essas verificações
 da validação da etapa atual.
 
-A associação do contêiner pressupõe um único escritor. Os testes
-transacionais usaram as consultas reais com persistência simulada em SQLite.
+A associação do contêiner e a importação integrada pressupõem um único
+escritor. Os testes transacionais usaram as consultas reais com persistência
+simulada em SQLite.
 A execução do upsert MySQL e a validação empírica no InnoDB seguem pendentes.
 
 ## Demais pendências da etapa 6.3.3
 
 - [x] Orquestrar a importação de contêineres em lotes preparados e validados globalmente. [Contrato da importação](IMPORTS.md#orquestração-dos-contêineres-da-csgo-api)
-- [ ] Orquestrar conteúdos dos contêineres.
+- [x] Orquestrar conteúdos dos contêineres. [Contrato integrado](IMPORTS.md#orquestração-integrada-dos-conteúdos-dos-contêineres)
+- [ ] Planejar scripts operacionais dos demais agrupamentos (6.3.3.8).
+- [ ] Completar as verificações operacionais e encerrar 6.3.3 (6.3.3.9).
 - [x] Implementar prévia, confirmação explícita e lotes de 100 registros no fluxo operacional.
 - [x] Limitar a recuperação na abertura a três tentativas totais por lote.
 - [x] Usar `engine.dispose()` na recuperação da abertura quando o SQLAlchemy não invalidou a conexão.
