@@ -26,3 +26,24 @@ class ConteudoConteinerCatalogoDTO:
     indice_pintura: int | None = None
     nome_fase: str | None = None
     url_imagem: str | None = None
+
+@dataclass(frozen=True, slots=True)
+class ConteudoConteinerPreparadoDTO:
+    """Conteúdo normalizado antes da resolução do ID interno do contêiner."""
+
+    fonte: str
+    id_externo_conteudo: str
+    nome_conteudo: str
+    tipo_conteudo: str
+
+    raridade: str | None = None
+    indice_pintura: int | None = None
+    nome_fase: str | None = None
+    url_imagem: str | None = None
+
+@dataclass(frozen=True, slots=True)
+class ConteinerComConteudosPreparadoDTO:
+    """Contêiner normalizado e seus conteúdos preparados em memória."""
+
+    conteiner: ConteinerCatalogoDTO
+    conteudos: tuple[ConteudoConteinerPreparadoDTO, ...]
