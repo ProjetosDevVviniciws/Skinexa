@@ -372,7 +372,7 @@ def test_importar_lote_reverte_somente_lote_com_conflito(
 
 def registros_caixas_com_conteudos(quantidade):
     """Gera caixas com conteúdos comuns e raros reutilizados entre contêineres."""
-    
+
     registros = registros_caixas(quantidade)
     for registro in registros:
         registro["contains"] = [
@@ -384,7 +384,7 @@ def registros_caixas_com_conteudos(quantidade):
 
 def criar_mocks_importacao_integrada(monkeypatch):
     """Isola a abertura da transação e os dois serviços de persistência."""
-    
+
     engine = Mock(spec=Engine)
     persistir_conteiner = Mock(return_value=10)
     persistir_conteudo = Mock(return_value=20)
@@ -402,14 +402,14 @@ def criar_mocks_importacao_integrada(monkeypatch):
 
 def verificar_sem_acesso_ao_banco(engine, persistir_conteiner, persistir_conteudo):
     """Confere que a validação impediu a abertura e ambas as gravações."""
-    
+
     engine.begin.assert_not_called()
     engine.connect.assert_not_called()
     persistir_conteiner.assert_not_called()
     persistir_conteudo.assert_not_called()
 
 @pytest.mark.parametrize(
-    "quantidade, tamanhos", 
+    "quantidade, tamanhos",
     [(0, []), (1, [1]), (100, [100]), (101, [100, 1])]
 )
 
@@ -417,7 +417,7 @@ def test_preparar_lotes_integrados_ordena_agrupamentos_e_conteudos(
     quantidade, tamanhos, monkeypatch
 ):
     """Normaliza uma vez, preserva a entrada e mantém conteúdos junto do contêiner."""
-    
+
     registros = list(reversed(registros_caixas_com_conteudos(quantidade)))
     antes = deepcopy(registros)
     normalizar_conteiner = Mock(
@@ -484,24 +484,24 @@ def test_preparar_lotes_integrados_ordena_agrupamentos_e_conteudos(
 
 def test_preparar_lotes_integrados_aceita_ausencia_de_conteudos(campos):
     """Prepara o contêiner com tupla vazia quando nenhum conteúdo é informado."""
-    
+
     registro = {**registros_caixas(1)[0], **campos}
     grupo = preparar_lotes_integrados([registro])[0][0]
     assert grupo.conteudos == ()
 
 @pytest.mark.parametrize(
-    "tipo", 
+    "tipo",
     ["contains", "contains_rare"]
 )
 
 @pytest.mark.parametrize(
-    "valor", 
+    "valor",
     ["", {}, (), 0, False]
 )
 
 def test_preparar_lotes_integrados_rejeita_campo_conteudos_invalido(tipo, valor):
     """Rejeita campos de conteúdo presentes com formato diferente de lista."""
-    
+
     registro = {**registros_caixas(1)[0], tipo: valor}
     with pytest.raises(TypeError, match=tipo):
         preparar_lotes_integrados([registro])
@@ -548,7 +548,7 @@ def test_preparar_lotes_integrados_rejeita_erro_no_registro_101(
     alteracao, erro, mensagem
 ):
     """Uma falha no último contêiner ou conteúdo impede a entrega do primeiro lote."""
-    
+
     registros = registros_caixas_com_conteudos(101)
     registros[-1].update(alteracao)
     with pytest.raises(erro, match=mensagem):
@@ -556,18 +556,18 @@ def test_preparar_lotes_integrados_rejeita_erro_no_registro_101(
 
 def test_preparar_lotes_integrados_exige_lista():
     """Recusa entrada consumível uma única vez antes de disponibilizar lotes."""
-    
+
     with pytest.raises(TypeError, match="lista"):
         preparar_lotes_integrados(iter(registros_caixas_com_conteudos(1)))
 
 @pytest.mark.parametrize(
-    "lote", 
+    "lote",
     ["", b"", bytearray(), memoryview(b""), {}, iter([])]
 )
 
 def test_importar_lote_integrado_rejeita_sequencia_invalida(lote, monkeypatch):
     """Recusa sequências incompatíveis sem abrir conexão ou persistir registros."""
-    
+
     mocks = criar_mocks_importacao_integrada(monkeypatch)
     with pytest.raises(TypeError):
         importar_lote_integrado(mocks[0], lote)
@@ -598,7 +598,7 @@ def test_importar_lote_integrado_rejeita_ultimo_conteiner_incompativel(
     campo, valor, monkeypatch
 ):
     """Valida todos os campos do último contêiner antes de abrir a transação."""
-    
+
     mocks = criar_mocks_importacao_integrada(monkeypatch)
     primeiro, ultimo = preparar_lotes_integrados(registros_caixas_com_conteudos(2))[0]
     ultimo = replace(ultimo, conteiner=replace(ultimo.conteiner, **{campo: valor}))
@@ -640,7 +640,7 @@ def test_importar_lote_integrado_rejeita_ultimo_conteudo_incompativel(
     campo, valor, monkeypatch
 ):
     """Valida até o último conteúdo do último agrupamento antes de qualquer gravação."""
-    
+
     mocks = criar_mocks_importacao_integrada(monkeypatch)
     primeiro, ultimo = preparar_lotes_integrados(registros_caixas_com_conteudos(2))[0]
     alterado = replace(ultimo.conteudos[-1], **{campo: valor})
@@ -658,7 +658,7 @@ def test_importar_lote_integrado_rejeita_estruturas_internas_invalidas(
     estrutura, monkeypatch
 ):
     """Rejeita agrupamentos e estruturas internas de tipos incompatíveis."""
-    
+
     mocks = criar_mocks_importacao_integrada(monkeypatch)
     primeiro, ultimo = preparar_lotes_integrados(registros_caixas_com_conteudos(2))[0]
     invalidos = {
@@ -685,7 +685,7 @@ def test_importar_lote_integrado_rejeita_estruturas_internas_invalidas(
 
 def test_importar_lote_integrado_rejeita_identidades_duplicadas(tipo, monkeypatch):
     """Revalida a unicidade dentro de um lote fornecido diretamente."""
-    
+
     mocks = criar_mocks_importacao_integrada(monkeypatch)
     primeiro, ultimo = preparar_lotes_integrados(registros_caixas_com_conteudos(2))[0]
     if tipo == "conteiner":
@@ -698,7 +698,7 @@ def test_importar_lote_integrado_rejeita_identidades_duplicadas(tipo, monkeypatc
 
 def test_importar_lote_integrado_respeita_limites_sem_transacao(monkeypatch):
     """Retorna zero para lote vazio e recusa o lote que excede o limite efetivo."""
-    
+
     mocks = criar_mocks_importacao_integrada(monkeypatch)
     engine = mocks[0]
     assert importar_lote_integrado(engine, ()) == {
@@ -721,7 +721,7 @@ def test_importar_lote_integrado_respeita_limites_sem_transacao(monkeypatch):
 
 def test_importar_lote_integrado_preserva_identidade_ordem_e_conexao(monkeypatch):
     """Grava os mesmos DTOs preparados e a ordem recebida após a validação integral."""
-    
+
     engine, persistir_conteiner, persistir_conteudo = criar_mocks_importacao_integrada(
         monkeypatch
     )
@@ -815,7 +815,7 @@ def test_importar_lote_integrado_preserva_identidade_ordem_e_conexao(monkeypatch
 
 def test_importar_lote_integrado_propaga_falha_de_abertura(monkeypatch):
     """Propaga a abertura malsucedida sem tentativa automática ou persistência."""
-    
+
     engine, persistir_conteiner, persistir_conteudo = criar_mocks_importacao_integrada(
         monkeypatch
     )
@@ -831,13 +831,13 @@ def test_importar_lote_integrado_propaga_falha_de_abertura(monkeypatch):
     persistir_conteudo.assert_not_called()
 
 @pytest.mark.parametrize(
-    "conteiner_id", 
+    "conteiner_id",
     [None, 0, -1, True, "10"]
 )
 
 def test_importar_lote_integrado_rejeita_id_interno_invalido(conteiner_id, monkeypatch):
     """Rejeita o ID retornado durante a transação antes de persistir conteúdos."""
-    
+
     engine, persistir_conteiner, persistir_conteudo = criar_mocks_importacao_integrada(
         monkeypatch
     )
@@ -859,7 +859,7 @@ def test_importar_lote_integrado_confirma_vinculos_em_uma_transacao(
     persistencia_conteudo_sqlite,
 ):
     """Confirma conteúdos comuns e raros sob seus contêineres após o commit do lote."""
-    
+
     engine = engine_catalogo_conteineres
     lote = preparar_lotes_integrados(registros_caixas_com_conteudos(2))[0]
     with engine.begin() as conexao:
@@ -927,7 +927,7 @@ def test_importar_lote_integrado_reexecuta_preservando_ids_vinculos_e_metadados(
     persistencia_conteudo_sqlite,
 ):
     """Reexecuta o upsert aditivo e atualiza opcionais, inclusive o paint index zero."""
-    
+
     engine = engine_catalogo_conteineres
     registro = {
         "id": "crate-000",
@@ -1033,7 +1033,7 @@ def test_importar_lote_integrado_reverte_apenas_lote_com_falha_em_conteudo(
     persistencia_conteudo_sqlite,
 ):
     """Reverte inserções e atualizações do segundo lote e preserva o primeiro confirmado."""
-    
+
     engine = engine_catalogo_conteineres
     primeiro, segundo = preparar_lotes_integrados(registros_caixas_com_conteudos(102))
     registro_existente = {
@@ -1082,7 +1082,7 @@ def test_importar_lote_integrado_reverte_conteudos_quando_associacao_posterior_f
     persistencia_conteudo_sqlite,
 ):
     """Desfaz os conteúdos já escritos no lote se outro contêiner tiver vínculo conflitante."""
-    
+
     engine = engine_catalogo_conteineres
     lote = preparar_lotes_integrados(registros_caixas_com_conteudos(2))[0]
     with engine.begin() as conexao:
@@ -1112,7 +1112,7 @@ def test_importar_lote_integrado_propaga_falha_de_rollback(
     engine_catalogo_conteineres, persistencia_conteiner_sqlite, monkeypatch
 ):
     """Propaga a falha exposta do rollback, preservando o erro de processamento no contexto."""
-    
+
     engine = engine_catalogo_conteineres
     erro_processamento = RuntimeError("Falha no conteúdo")
     erro_rollback = RuntimeError("Falha no rollback")
@@ -1139,7 +1139,7 @@ def test_importar_lote_integrado_propaga_falha_de_rollback(
     persistir.assert_called_once()
 
 @pytest.mark.parametrize(
-    "fase", 
+    "fase",
     ["commit", "Connection.close()"]
 )
 
@@ -1151,7 +1151,7 @@ def test_importar_lote_integrado_propaga_falha_apos_gravacao_efetivada(
     fase,
 ):
     """Propaga falhas expostas após a gravação conjunta sem repetir a operação."""
-    
+
     engine = engine_catalogo_conteineres
     erro = RuntimeError(f"Falha na fase de {fase}")
     if fase == "commit":
@@ -1182,7 +1182,7 @@ def test_importar_lote_integrado_propaga_falha_apos_gravacao_efetivada(
 
 def test_preparacao_exclusiva_conserva_contrato_anterior():
     """Mantém o fluxo exclusivo de contêineres independente dos campos de conteúdo."""
-    
+
     registro = {**registros_caixas(1)[0], "contains": "formato inválido"}
     assert preparar_lotes([registro]) == [
         (ConteinerCatalogoDTO("csgo_api", "crate-000", "Caixa 0"),)
