@@ -4,7 +4,9 @@ import pytest
 
 from skinexa.dto.catalogo.conteineres import (
     ConteinerCatalogoDTO,
+    ConteinerComConteudosPreparadoDTO,
     ConteudoConteinerCatalogoDTO,
+    ConteudoConteinerPreparadoDTO,
 )
 
 def test_criar_conteiner_catalogo_dto():
@@ -153,3 +155,22 @@ def test_dtos_conteineres_utilizam_slots(
     dto = classe(**argumentos)
 
     assert not hasattr(dto, "__dict__")
+
+def test_dtos_preparados_preservam_identidade_e_imutabilidade():
+    """Mantém os DTOs preparados imutáveis, com slots e agrupados em uma tupla."""
+    
+    conteiner = ConteinerCatalogoDTO("csgo_api", "crate-1", "Caixa")
+    conteudo = ConteudoConteinerPreparadoDTO(
+        "csgo_api", "skin-1", "Skin", "contains", indice_pintura=0
+    )
+    grupo = ConteinerComConteudosPreparadoDTO(conteiner, (conteudo,))
+
+    assert grupo.conteiner is conteiner
+    assert grupo.conteudos[0] is conteudo
+    assert conteudo.indice_pintura == 0
+    assert not hasattr(conteudo, "__dict__")
+    assert not hasattr(grupo, "__dict__")
+    with pytest.raises(FrozenInstanceError):
+        conteudo.indice_pintura = 1
+    with pytest.raises(FrozenInstanceError):
+        grupo.conteudos = ()
