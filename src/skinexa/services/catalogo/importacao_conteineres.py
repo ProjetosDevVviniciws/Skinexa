@@ -64,7 +64,7 @@ def preparar_lotes_conteineres_csgo_api(
     registros: list[dict[str, Any]],
 ) -> list[tuple[ConteinerCatalogoDTO, ...]]:
     """Valida a entrada completa em memória e devolve lotes materializados em ordem."""
-    
+
     normalizados = _normalizar_conteineres_unicos(registros)
     ordenados = sorted(
         (conteiner for conteiner, _ in normalizados),
@@ -115,7 +115,7 @@ def preparar_lotes_conteineres_com_conteudos_csgo_api(
     registros: list[dict[str, Any]],
 ) -> list[tuple[ConteinerComConteudosPreparadoDTO, ...]]:
     """Prepara e valida todos os contêineres e conteúdos antes de dividir em lotes."""
-    
+
     normalizados = _normalizar_conteineres_unicos(registros)
     preparados = [
         ConteinerComConteudosPreparadoDTO(
@@ -149,7 +149,7 @@ def importar_lote_conteineres_preparados_csgo_api_transacional(
     exceção. Falhas tratadas internamente pelo pool podem ser invisíveis ao
     serviço. Uma falha no commit pode deixar o resultado incerto.
     """
-    
+
     conteineres = _materializar_lote(lote)
 
     if not all(
@@ -210,7 +210,7 @@ def importar_lote_conteineres_com_conteudos_preparados_csgo_api_transacional(
     Uma falha no commit pode deixar o resultado incerto; falhas internas
     tratadas pelo pool podem ser invisíveis ao serviço.
     """
-    
+
     grupos = _materializar_lote(lote)
     _validar_lote_integrado(grupos)
 
