@@ -2,11 +2,14 @@ import pytest
 
 from skinexa.dto.catalogo.conteineres import (
     ConteudoConteinerCatalogoDTO,
+    ConteudoConteinerPreparadoDTO,
 )
 
 from skinexa.integrations.catalogo.normalizador_conteudos_csgo_api import (
     ErroNormalizacaoConteudoCSGOAPI,
     normalizar_conteudo_csgo_api,
+    normalizar_conteudo_csgo_api_sem_vinculo,
+    vincular_conteudo_preparado_ao_conteiner,
 )
 
 def criar_registro_conteudo_csgo_api(
@@ -498,3 +501,49 @@ def test_normalizar_conteudo_nao_modifica_registro():
     )
 
     assert registro == original
+
+@pytest.mark.parametrize(
+    "tipo",
+    ["contains", "contains_rare"]
+)
+
+def test_normalizar_conteudo_sem_vinculo_preserva_contrato_do_normalizador(tipo):
+    """Normaliza sem ID interno e produz o DTO anterior ao vincular o ID efetivo."""
+
+    registro = criar_registro_conteudo_csgo_api(
+        id_externo=" skin-1 ",
+        nome=" Skin ",
+        paint_index="0",
+        fase={"name": " Phase 1 "},
+        imagem=" https://exemplo.com/skin ",
+    )
+    preparado = normalizar_conteudo_csgo_api_sem_vinculo(registro, tipo_conteudo=tipo)
+
+    assert isinstance(preparado, ConteudoConteinerPreparadoDTO)
+    assert preparado.fonte == "csgo_api"
+    assert preparado.id_externo_conteudo == "skin-1"
+    assert preparado.nome_conteudo == "Skin"
+    assert preparado.indice_pintura == 0
+    assert preparado.nome_fase == "Phase 1"
+    assert preparado.url_imagem == "https://exemplo.com/skin"
+    assert vincular_conteudo_preparado_ao_conteiner(
+        preparado, conteiner_catalogo_id=15
+    ) == normalizar_conteudo_csgo_api(
+        registro, conteiner_catalogo_id=15, tipo_conteudo=tipo
+    )
+
+def test_normalizador_conteudo_preserva_ordem_de_validacao():
+    """Mantém a prioridade de validação do registro, ID interno e dados externos."""
+
+    with pytest.raises(
+        ErroNormalizacaoConteudoCSGOAPI, match="Registro de conteúdo inválido"
+    ):
+        normalizar_conteudo_csgo_api(None, conteiner_catalogo_id=0, tipo_conteudo="")
+    with pytest.raises(
+        ErroNormalizacaoConteudoCSGOAPI, match="ID do contêiner inválido"
+    ):
+        normalizar_conteudo_csgo_api({}, conteiner_catalogo_id=0, tipo_conteudo="")
+    with pytest.raises(ErroNormalizacaoConteudoCSGOAPI, match="sem ID externo válido"):
+        normalizar_conteudo_csgo_api(
+            {"paint_index": False}, conteiner_catalogo_id=15, tipo_conteudo="contains"
+        )

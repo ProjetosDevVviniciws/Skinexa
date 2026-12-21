@@ -173,6 +173,81 @@ a ordem das chamadas, a persistência simulada e o tratamento de falhas.
 O SQLite testa a fronteira transacional com dados de teste. Nenhum deles
 reproduz integralmente os bloqueios e o isolamento do InnoDB.
 
+### Orquestração dos contêineres
+
+Os [testes da importação](../tests/services/test_catalogo_importacao_conteineres.py)
+verificam em memória a ordenação, o limite de 100 e a rejeição do conjunto
+inteiro quando o registro 101 é inválido ou repete uma identidade normalizada.
+Com mocks, verificam que um DTO incompatível na última posição resulta em
+zero chamadas a `begin()`, `connect()` e à persistência. A substituição de um
+elemento da lista durante a abertura da transação verifica, por identidade,
+que os objetos persistidos são exatamente os que passaram pela validação.
+
+As suítes de associação e importação compartilham o engine SQLite temporário
+e o upsert equivalente nas [fixtures de contêineres](../tests/services/conftest.py).
+Uma leitura independente verifica a idempotência lógica na reexecução
+(mesmo ID e vínculo) e, diante de conflito após uma escrita no segundo lote,
+o rollback integral desse lote e a preservação dos 100 registros do primeiro.
+Falhas simuladas na resposta ao commit e em `Connection.close()` verificam a
+propagação do erro exposto e permitem observar a gravação já efetivada.
+Continuam pendentes no MySQL/InnoDB a execução do upsert nativo, o isolamento
+efetivo, os bloqueios, a concorrência e as desconexões reais.
+
+### Orquestração integrada dos conteúdos dos contêineres
+
+A suíte permanente de [importação](../tests/services/test_catalogo_importacao_conteineres.py)
+exercita a preparação global, a unicidade das identidades após a normalização,
+a rejeição de entradas inválidas inclusive na posição 101, os campos de
+conteúdos ausentes, nulos, vazios ou incompatíveis, a ordenação, o limite
+de 100 e a preservação da entrada original. Os
+[testes dos DTOs](../tests/dto/test_conteineres_dto.py) e do
+[normalizador de conteúdos](../tests/integrations/test_normalizador_conteudos_csgo_api.py)
+verificam a imutabilidade das representações válidas, a normalização sem
+ID interno e a preservação do contrato e da precedência de validações do
+normalizador anterior.
+
+Com mocks, verifica-se a validação integral do lote fornecido diretamente,
+incluindo os DTOs internos, antes da abertura da conexão ou persistência.
+A substituição e a reordenação da sequência original durante a abertura
+verificam a preservação da identidade e da ordem dos objetos validados,
+a reutilização da conexão e o emprego do ID interno retornado pelo serviço
+do contêiner. Os [testes da query de conteúdos](../tests/database/test_conteudos_conteineres_catalogo.py)
+conferem o SQL MySQL parametrizado, `LAST_INSERT_ID(id)`, a preservação dos
+campos de identidade e a semântica de `COALESCE` dos metadados opcionais.
+
+Os testes integrados executam os normalizadores, a orquestração, os serviços
+de associação e persistência e as consultas reais de resolução e leitura.
+As [fixtures](../tests/services/conftest.py) usam SQLite temporário em arquivo
+com `NullPool` e substituem os upserts MySQL por operações equivalentes com
+`ON CONFLICT` e `RETURNING id`. As chaves únicas da fixture modelam as
+identidades lógicas de contêineres e conteúdos esperadas pelo upsert. A
+fixture não define chaves estrangeiras nem comprova as constraints físicas
+instaladas no MySQL.
+
+As leituras em conexões independentes verificam a visibilidade após commit,
+a coexistência de conteúdos comuns e raros e entre contêineres distintos,
+a preservação dos vínculos e IDs na reexecução e a semântica aditiva,
+incluindo a preservação e atualização de opcionais e o índice de pintura
+zero. Os cenários de falha intermediária verificam o rollback conjunto de
+inserções e atualizações, inclusive após a escrita de conteúdos, e a
+preservação do lote anterior. A suíte também verifica a propagação de
+falhas expostas de abertura, processamento, rollback, commit e liberação,
+incluindo a perda simulada da resposta após uma gravação efetivada.
+
+Na revisão independente, verificações complementares executadas fora da
+suíte permanente compararam os normalizadores com o `HEAD` e simularam
+dois cenários adicionais com SQLite. A falha anterior à efetivação do
+commit propagou a exceção e deixou ambas as tabelas sem registros. A falha
+interna simulada no reset do pool foi tratada pelo SQLAlchemy, com a
+gravação confirmada e o resumo retornado corretamente. Os resultados
+quantitativos da suíte e dessas verificações constam em
+[STATUS.md](STATUS.md#baseline-de-testes).
+
+Essas evidências são específicas dos mocks, do SQLite e dos cenários
+simulados. A confirmação do [esquema instalado](DATABASE.md#requisitos-para-a-importação-integrada)
+é requisito anterior à execução operacional, e a validação empírica do
+upsert nativo no MySQL/InnoDB permanece pendente.
+
 ## Validação futura em MySQL/InnoDB
 
 A etapa atual usa Pytest, mocks, SQLite temporário quando aplicável

@@ -312,7 +312,7 @@ def test_importacao_conteudo_aceita_paint_index_zero():
     assert parametros["indice_pintura"] == 0
 
 def test_importacao_conteudo_utiliza_upsert_mysql():
-    """Verifica a estratégia SQL para evitar duplicidades."""
+    """Verifica o upsert, a identidade e a preservação dos metadados opcionais."""
 
     conexao = Mock()
 
@@ -327,12 +327,16 @@ def test_importacao_conteudo_utiliza_upsert_mysql():
         tipo_conteudo="contains",
     )
 
-    consulta = str(conexao.execute.call_args.args[0])
+    consulta = " ".join(str(conexao.execute.call_args.args[0]).split())
 
     assert "ON DUPLICATE KEY UPDATE" in consulta
     assert "LAST_INSERT_ID(id)" in consulta
     assert "nome_conteudo = VALUES(nome_conteudo)" in consulta
-    assert "indice_pintura = COALESCE(" in consulta
+    atualizacoes = consulta.split("ON DUPLICATE KEY UPDATE", 1)[1]
+    for campo in ("raridade", "indice_pintura", "nome_fase", "url_imagem"):
+        assert f"{campo} = COALESCE( VALUES({campo}), {campo} )" in atualizacoes
+    for campo in ("conteiner_catalogo_id", "fonte", "id_externo_conteudo", "tipo_conteudo"):
+        assert f"{campo} =" not in atualizacoes
 
     conexao.execute.assert_called_once()
 
