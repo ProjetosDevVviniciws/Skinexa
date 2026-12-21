@@ -288,6 +288,77 @@ Uma falha de liberação pode ocorrer após uma gravação confirmada, e a perda
 da resposta ao commit pode deixar o resultado incerto. A importação de
 contêineres não faz retry automático nem reconciliação de `COMMIT`.
 
+## Orquestração integrada dos conteúdos dos contêineres
+
+O [serviço de importação](../src/skinexa/services/catalogo/importacao_conteineres.py)
+`preparar_lotes_conteineres_com_conteudos_csgo_api()` recebe a lista completa
+de registros da categoria `caixas`. Os [DTOs preparados](../src/skinexa/dto/catalogo/conteineres.py)
+`ConteudoConteinerPreparadoDTO` e `ConteinerComConteudosPreparadoDTO` usam
+`frozen=True` e `slots=True`. Cada agrupamento reúne o DTO do contêiner e
+uma tupla de conteúdos normalizados independentemente do seu ID interno.
+As estruturas internas dos DTOs válidos são imutáveis.
+
+A preparação normaliza e valida globalmente os contêineres e conteúdos em
+memória, preservando a entrada original. Verifica a unicidade de cada
+contêiner por `(fonte, id_externo)` e, dentro dele, de cada conteúdo por
+`(fonte, id_externo_conteudo, tipo_conteudo)`, após a normalização.
+Os campos `contains` e `contains_rare` ausentes, nulos ou com listas vazias
+representam ausência de novos conteúdos. Outros tipos de valor para esses
+campos são rejeitados, assim como registros de conteúdo inválidos.
+Qualquer erro no conjunto, inclusive no registro 101, impede a entrega
+do primeiro lote. Os contêineres são ordenados pela identidade externa e
+seus conteúdos pela identidade dentro do contêiner. O retorno é uma lista
+de tuplas de até 100 agrupamentos. A lista vazia gera zero lotes.
+
+`importar_lote_conteineres_com_conteudos_preparados_csgo_api_transacional()`
+recebe um lote da preparação global. Antes de `engine.begin()`, materializa
+a sequência em uma tupla e valida o limite efetivo, os tipos dos grupos e
+dos DTOs internos, a estrutura em tupla dos conteúdos, todos os campos
+normalizados, a fonte `csgo_api`, a ausência de vínculo comercial informado
+no contêiner e a unicidade das identidades no lote. Entradas incompatíveis
+impedem a abertura da conexão e qualquer persistência. A execução preserva
+a identidade e a ordem dos objetos materializados e validados, inclusive
+se a sequência original mudar durante a abertura da transação.
+
+Sob a premissa de **um único escritor**, cada lote não vazio usa uma única
+conexão e uma transação independente. A resolução da variante e as demais
+verificações dependentes do banco ocorrem dentro da transação. A orquestração
+reutiliza `persistir_conteiner_csgo_api_com_item_catalogo()` e
+`persistir_conteudo_conteiner_catalogo()`. Com o ID interno positivo
+efetivamente retornado pela persistência do contêiner, constrói o DTO de
+persistência de cada conteúdo correspondente. Os contratos públicos
+anteriormente aprovados de normalização e importação exclusiva de
+contêineres foram preservados.
+
+A identidade lógica persistida do conteúdo é
+`(conteiner_catalogo_id, fonte, id_externo_conteudo, tipo_conteudo)`.
+O mesmo identificador externo pode coexistir em `contains` e `contains_rare`
+e em contêineres distintos. A importação é aditiva, preservando os conteúdos
+e vínculos anteriormente cadastrados quando ausentes na nova entrada.
+O upsert existente atualiza os dados fornecidos, conserva os IDs internos
+e preserva metadados opcionais existentes quando o novo valor é `None`,
+conforme a semântica de `COALESCE`. O índice de pintura zero é um valor
+válido e pode substituir o valor anterior. A idempotência lógica foi
+verificada com a persistência equivalente em SQLite.
+
+Contêineres e conteúdos compartilham a fronteira transacional do lote.
+Uma falha de processamento aciona o rollback conjunto de inserções e
+atualizações, preservando os lotes anteriormente confirmados. O resumo
+contém `conteineres_processados` e `conteudos_processados`, incluindo
+registros reencontrados, e só retorna após o encerramento do contexto
+transacional sem exceção exposta. Um lote vazio retorna zero para ambas
+as métricas sem acessar o banco. As exceções expostas durante a abertura,
+o processamento, o rollback, o commit ou a liberação são propagadas.
+Falhas internas tratadas pelo pool do SQLAlchemy podem ficar invisíveis
+ao serviço. Uma falha de liberação pode ocorrer após o commit e a perda
+da resposta ao commit pode deixar o resultado incerto.
+
+O serviço integrado não realiza retry automático, renovação do pool nem
+reconciliação automática de `COMMIT`. A cobertura e os limites da evidência
+estão em [TESTING.md](TESTING.md#orquestração-integrada-dos-conteúdos-dos-contêineres).
+A futura execução operacional depende da confirmação do
+[esquema instalado no MySQL](DATABASE.md#requisitos-para-a-importação-integrada).
+
 ## Pendências
 
 - [x] Prévia, confirmação explícita, lotes de 100 e relatório consolidado.
@@ -297,4 +368,6 @@ contêineres não faz retry automático nem reconciliação de `COMMIT`.
 - [x] Reconciliação de `COMMIT` incerto com testes automatizados (Tarefa 008C).
 - [ ] Avaliar retry após falha durante o processamento no MySQL, deadlocks e timeouts de bloqueio.
 - [ ] Validação de concorrência, rollback e repetição de lotes no InnoDB.
-- [ ] Orquestração dos conteúdos dos contêineres.
+- [x] Orquestração integrada dos conteúdos dos contêineres.
+- [ ] Planejar os scripts operacionais dos demais agrupamentos (6.3.3.8).
+- [ ] Confirmar o esquema instalado antes da futura execução operacional da importação integrada.
