@@ -44,6 +44,24 @@ def engine_catalogo_conteineres(tmp_path):
                     UNIQUE (fonte, id_externo)
                 )
             """))
+            # A chave única modela o contrato lógico esperado pelo upsert de conteúdos.
+            conexao.execute(text("""
+                CREATE TABLE conteudos_conteineres_catalogo (
+                    id INTEGER PRIMARY KEY,
+                    conteiner_catalogo_id INTEGER NOT NULL,
+                    fonte TEXT NOT NULL,
+                    id_externo_conteudo TEXT NOT NULL,
+                    nome_conteudo TEXT NOT NULL,
+                    tipo_conteudo TEXT NOT NULL,
+                    raridade TEXT,
+                    indice_pintura INTEGER,
+                    nome_fase TEXT,
+                    url_imagem TEXT,
+                    criado_em TEXT,
+                    atualizado_em TEXT,
+                    UNIQUE (conteiner_catalogo_id, fonte, id_externo_conteudo, tipo_conteudo)
+                )
+            """))
             conexao.execute(text("""
                 INSERT INTO itens_catalogo (id, app_id, tipo_item, nome_mercado)
                 VALUES
@@ -80,6 +98,38 @@ def persistencia_conteiner_sqlite(monkeypatch):
     persistencia = Mock(side_effect=persistir)
     monkeypatch.setattr(
         "skinexa.services.catalogo.conteineres.inserir_ou_atualizar_conteiner_catalogo",
+        persistencia,
+    )
+    return persistencia
+
+@pytest.fixture
+def persistencia_conteudo_sqlite(monkeypatch):
+    """Simula o upsert do conteúdo segundo a identidade lógica esperada."""
+
+    def persistir(conexao, **parametros):
+        consulta = text("""
+            INSERT INTO conteudos_conteineres_catalogo (
+                conteiner_catalogo_id, fonte, id_externo_conteudo, nome_conteudo,
+                tipo_conteudo, raridade, indice_pintura, nome_fase, url_imagem
+            )
+            VALUES (
+                :conteiner_catalogo_id, :fonte, :id_externo_conteudo, :nome_conteudo,
+                :tipo_conteudo, :raridade, :indice_pintura, :nome_fase, :url_imagem
+            )
+            ON CONFLICT (conteiner_catalogo_id, fonte, id_externo_conteudo, tipo_conteudo)
+            DO UPDATE SET
+                nome_conteudo = excluded.nome_conteudo,
+                raridade = COALESCE(excluded.raridade, raridade),
+                indice_pintura = COALESCE(excluded.indice_pintura, indice_pintura),
+                nome_fase = COALESCE(excluded.nome_fase, nome_fase),
+                url_imagem = COALESCE(excluded.url_imagem, url_imagem)
+            RETURNING id
+        """)
+        return conexao.execute(consulta, parametros).scalar_one()
+
+    persistencia = Mock(side_effect=persistir)
+    monkeypatch.setattr(
+        "skinexa.services.catalogo.conteudos.inserir_ou_atualizar_conteudo_conteiner_catalogo",
         persistencia,
     )
     return persistencia
