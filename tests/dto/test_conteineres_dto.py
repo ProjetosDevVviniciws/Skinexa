@@ -158,7 +158,7 @@ def test_dtos_conteineres_utilizam_slots(
 
 def test_dtos_preparados_preservam_identidade_e_imutabilidade():
     """Mantém os DTOs preparados imutáveis, com slots e agrupados em uma tupla."""
-    
+
     conteiner = ConteinerCatalogoDTO("csgo_api", "crate-1", "Caixa")
     conteudo = ConteudoConteinerPreparadoDTO(
         "csgo_api", "skin-1", "Skin", "contains", indice_pintura=0
